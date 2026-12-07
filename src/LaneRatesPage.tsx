@@ -1,0 +1,498 @@
+import { useRef, useState } from "react";
+import {
+  Plus,
+  Search,
+  Trash2,
+  X,
+  Upload,
+  Send,
+  MessageCircle,
+  Copy,
+  Check,
+} from "lucide-react";
+import { TRUCK_TYPES } from "./rates";
+import {
+  LaneRate,
+  loadLaneRates,
+  saveLaneRates,
+  addLaneRates,
+  parseRateSheet,
+  daysAgo,
+  todayStr,
+} from "./lanes";
+
+export type RatePrefill = { from: string; to: string; truckType: string; cargo: string } | null;
+
+const input =
+  "w-full rounded-xl border border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 px-3.5 py-3 text-base placeholder:text-slate-400 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100";
+
+function money(n: number) {
+  return "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+}
+
+function cleanNumber(v: string) {
+  const cleaned = v.replace(/[^0-9.]/g, "");
+  const parts = cleaned.split(".");
+  return parts.length > 2 ? parts[0] + "." + parts.slice(1).join("") : cleaned;
+}
+
+const SAMPLE = `From,To,Truck,Rate,Carrier
+Mumbai,Pune,Mini truck,9500,Shree Transport
+Mumbai,Delhi,Large truck,62000,Kumar Carriers
+Chennai,Bangalore,Medium truck,18500,Sai Logistics`;
+
+export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
+  const [list, setList] = useState<LaneRate[]>(loadLaneRates);
+  const [search, setSearch] = useState("");
+
+  // Request rate (message to a carrier)
+  const [req, setReq] = useState({
+    from: prefill?.from || "",
+    to: prefill?.to || "",
+    truck: prefill?.truckType || "",
+    cargo: prefill?.cargo || "",
+    pickup: "",
+    phone: "",
+  });
+  const [copied, setCopied] = useState(false);
+
+  // Add rate
+  const [showAdd, setShowAdd] = useState(false);
+  const [add, setAdd] = useState({ from: "", to: "", truckType: "", rate: "", carrier: "", note: "" });
+  const [addError, setAddError] = useState<string | null>(null);
+
+  // Import
+  const [showImport, setShowImport] = useState(false);
+  const [pasted, setPasted] = useState("");
+  const [importMsg, setImportMsg] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [confirmAll, setConfirmAll] = useState(false);
+
+  function persist(next: LaneRate[]) {
+    setList(next);
+    saveLaneRates(next);
+  }
+
+  // ----- Request rate message -----
+  const pickupText = req.pickup
+    ? new Date(req.pickup + "T00:00:00").toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })
+    : "";
+  const message = [
+    "Hello, I need a rate for this load:",
+    "",
+    `Route: ${req.from.trim() || "____"} to ${req.to.trim() || "____"}`,
+    ...(req.truck ? [`Truck: ${req.truck}`] : []),
+    ...(req.cargo.trim() ? [`Cargo: ${req.cargo.trim()}`] : []),
+    ...(pickupText ? [`Pickup date: ${pickupText}`] : []),
+    "",
+    "Please share your best rate. Thank you.",
+  ].join("\n");
+
+  const canSend = req.from.trim() !== "" && req.to.trim() !== "";
+
+  function sendWhatsApp() {
+    const phone = req.phone.replace(/[^0-9]/g, "");
+    const url = phone
+      ? `https://wa.me/${phone}?text=${encodeURIComponent(message)}`
+      : `https://wa.me/?text=${encodeURIComponent(message)}`;
+    window.open(url, "_blank");
+  }
+
+  async function copyMessage() {
+    try {
+      await navigator.clipboard.writeText(message);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* clipboard blocked */
+    }
+  }
+
+  // ----- Add a rate by hand -----
+  function saveRate() {
+    const rate = parseFloat(add.rate);
+    if (!add.from.trim() || !add.to.trim() || !rate || rate <= 0) {
+      setAddError("Enter From, To and a rate");
+      return;
+    }
+    addLaneRates([
+      {
+        from: add.from.trim(),
+        to: add.to.trim(),
+        truckType: add.truckType,
+        rate,
+        carrier: add.carrier.trim(),
+        date: todayStr(),
+        note: add.note.trim(),
+      },
+    ]);
+    setList(loadLaneRates());
+    setAdd({ from: "", to: "", truckType: "", rate: "", carrier: "", note: "" });
+    setAddError(null);
+  }
+
+  // ----- Import -----
+  function runImport(text: string) {
+    const { rows, skipped } = parseRateSheet(text);
+    if (rows.length === 0) {
+      setImportMsg(
+        "Could not find any rates. Each row needs From, To and Rate. Try the sample format below."
+      );
+      return;
+    }
+    addLaneRates(rows);
+    setList(loadLaneRates());
+    setPasted("");
+    setImportMsg(
+      `Imported ${rows.length} rate${rows.length === 1 ? "" : "s"}${
+        skipped > 0 ? `, skipped ${skipped} row${skipped === 1 ? "" : "s"} without a route or rate` : ""
+      }.`
+    );
+  }
+
+  function onFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (/\.xlsx?$/i.test(file.name)) {
+      setImportMsg(
+        "Excel files are not supported yet. In Excel, use File > Save As > CSV, or select the cells, copy and paste them in the box below."
+      );
+      e.target.value = "";
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => runImport(String(reader.result || ""));
+    reader.readAsText(file);
+    e.target.value = "";
+  }
+
+  const q = search.trim().toLowerCase();
+  const shown = list.filter(
+    (r) =>
+      !q ||
+      r.from.toLowerCase().includes(q) ||
+      r.to.toLowerCase().includes(q) ||
+      r.carrier.toLowerCase().includes(q)
+  );
+
+  return (
+    <main className="max-w-2xl mx-auto px-4 py-6 pb-40 sm:pb-32 space-y-4">
+      <div>
+        <h2 className="text-lg font-bold">Lane Rates</h2>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          Rates you get from carriers. Not shown to customers.
+        </p>
+      </div>
+
+      {/* Request rate */}
+      <div className="rounded-2xl border border-sky-200 dark:border-sky-500/30 bg-sky-50 dark:bg-sky-500/10 p-4 space-y-3">
+        <div className="flex items-center gap-2">
+          <Send className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+          <h3 className="font-semibold">Ask a carrier for a rate</h3>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <input
+            className={input}
+            placeholder="From"
+            value={req.from}
+            onChange={(e) => setReq({ ...req, from: e.target.value })}
+          />
+          <input
+            className={input}
+            placeholder="To"
+            value={req.to}
+            onChange={(e) => setReq({ ...req, to: e.target.value })}
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <select
+            className={input}
+            value={req.truck}
+            onChange={(e) => setReq({ ...req, truck: e.target.value })}
+          >
+            <option value="">Any truck</option>
+            {TRUCK_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+          <input
+            className={input}
+            type="date"
+            value={req.pickup}
+            onChange={(e) => setReq({ ...req, pickup: e.target.value })}
+          />
+        </div>
+        <input
+          className={input}
+          placeholder="Cargo (e.g. 2 x 1.5 x 1.5 m, 800 kg)"
+          value={req.cargo}
+          onChange={(e) => setReq({ ...req, cargo: e.target.value })}
+        />
+        <input
+          className={input}
+          type="tel"
+          placeholder="Carrier's WhatsApp number with country code (optional)"
+          value={req.phone}
+          onChange={(e) => setReq({ ...req, phone: e.target.value })}
+        />
+
+        <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-3 text-sm whitespace-pre-wrap text-slate-700 dark:text-slate-300">
+          {message}
+        </div>
+
+        <div className="flex gap-3">
+          <button
+            onClick={sendWhatsApp}
+            disabled={!canSend}
+            className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-sky-700 active:scale-[0.98] disabled:opacity-50"
+          >
+            <MessageCircle className="w-4 h-4" />
+            WhatsApp
+          </button>
+          <button
+            onClick={copyMessage}
+            disabled={!canSend}
+            className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl border border-sky-300 dark:border-sky-500/40 bg-white dark:bg-slate-900 px-4 py-3 text-sm font-semibold text-sky-700 dark:text-sky-300 transition active:scale-[0.98] disabled:opacity-50"
+          >
+            {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+            {copied ? "Copied" : "Copy"}
+          </button>
+        </div>
+        <p className="text-xs text-slate-500 dark:text-slate-400">
+          When the carrier replies, add their rate below so it fills your next quote automatically.
+        </p>
+      </div>
+
+      {/* Add / import buttons */}
+      <div className="flex gap-3">
+        <button
+          onClick={() => {
+            setShowAdd(!showAdd);
+            setShowImport(false);
+          }}
+          className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-sky-700 active:scale-[0.98]"
+        >
+          {showAdd ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+          {showAdd ? "Close" : "Add rate"}
+        </button>
+        <button
+          onClick={() => {
+            setShowImport(!showImport);
+            setShowAdd(false);
+            setImportMsg(null);
+          }}
+          className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-sky-300 dark:border-sky-500/40 bg-white dark:bg-slate-900 px-4 py-2.5 text-sm font-semibold text-sky-700 dark:text-sky-300 transition active:scale-[0.98]"
+        >
+          {showImport ? <X className="w-4 h-4" /> : <Upload className="w-4 h-4" />}
+          {showImport ? "Close" : "Import rate sheet"}
+        </button>
+      </div>
+
+      {showAdd && (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-4 space-y-3">
+          <h3 className="font-semibold">New carrier rate</h3>
+          <div className="grid grid-cols-2 gap-3">
+            <input
+              className={input}
+              placeholder="From *"
+              value={add.from}
+              onChange={(e) => setAdd({ ...add, from: e.target.value })}
+            />
+            <input
+              className={input}
+              placeholder="To *"
+              value={add.to}
+              onChange={(e) => setAdd({ ...add, to: e.target.value })}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <select
+              className={input}
+              value={add.truckType}
+              onChange={(e) => setAdd({ ...add, truckType: e.target.value })}
+            >
+              <option value="">Any truck</option>
+              {TRUCK_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+            <input
+              className={input}
+              type="text"
+              inputMode="decimal"
+              placeholder="Rate (₹) *"
+              value={add.rate}
+              onChange={(e) => setAdd({ ...add, rate: cleanNumber(e.target.value) })}
+            />
+          </div>
+          <input
+            className={input}
+            placeholder="Carrier name"
+            value={add.carrier}
+            onChange={(e) => setAdd({ ...add, carrier: e.target.value })}
+          />
+          <input
+            className={input}
+            placeholder="Note (optional)"
+            value={add.note}
+            onChange={(e) => setAdd({ ...add, note: e.target.value })}
+          />
+          {addError && <p className="text-sm text-red-600">{addError}</p>}
+          <button
+            onClick={saveRate}
+            className="w-full rounded-xl bg-sky-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-sky-700 active:scale-[0.98]"
+          >
+            Save rate
+          </button>
+        </div>
+      )}
+
+      {showImport && (
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-4 space-y-3">
+          <h3 className="font-semibold">Import a carrier rate sheet</h3>
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            Upload a CSV file, or copy the cells from Excel and paste them here. Each row needs From, To
+            and Rate. Truck, Carrier and Date are optional.
+          </p>
+          <input ref={fileRef} type="file" accept=".csv,.txt,.tsv" onChange={onFile} className="hidden" />
+          <button
+            onClick={() => fileRef.current?.click()}
+            className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-sky-300 dark:border-sky-500/40 px-4 py-3 text-sm font-semibold text-sky-700 dark:text-sky-300 transition active:scale-[0.98]"
+          >
+            <Upload className="w-4 h-4" />
+            Choose CSV file
+          </button>
+          <textarea
+            className={input + " min-h-[120px] font-mono text-sm"}
+            placeholder="Or paste rows here"
+            value={pasted}
+            onChange={(e) => setPasted(e.target.value)}
+          />
+          <div className="flex gap-3">
+            <button
+              onClick={() => runImport(pasted)}
+              disabled={!pasted.trim()}
+              className="flex-1 rounded-xl bg-sky-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-sky-700 active:scale-[0.98] disabled:opacity-50"
+            >
+              Import pasted rows
+            </button>
+            <button
+              onClick={() => setPasted(SAMPLE)}
+              className="rounded-xl border border-slate-300 dark:border-slate-600 px-4 py-3 text-sm font-medium text-slate-600 dark:text-slate-300"
+            >
+              Try sample
+            </button>
+          </div>
+          {importMsg && (
+            <p className="text-sm rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2">{importMsg}</p>
+          )}
+        </div>
+      )}
+
+      {/* Saved rates */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="font-semibold">Saved rates ({list.length})</h3>
+          {list.length > 0 &&
+            (confirmAll ? (
+              <span className="text-sm">
+                Delete all?{" "}
+                <button
+                  className="text-red-600 font-semibold"
+                  onClick={() => {
+                    persist([]);
+                    setConfirmAll(false);
+                  }}
+                >
+                  Yes
+                </button>{" "}
+                <button className="text-slate-500" onClick={() => setConfirmAll(false)}>
+                  No
+                </button>
+              </span>
+            ) : (
+              <button className="text-sm text-slate-500 hover:text-red-600" onClick={() => setConfirmAll(true)}>
+                Delete all
+              </button>
+            ))}
+        </div>
+
+        {list.length > 0 && (
+          <div className="relative">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              className={input + " pl-10"}
+              placeholder="Search city or carrier"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+        )}
+
+        {list.length === 0 && (
+          <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-600 p-6 text-center text-sm text-slate-500 dark:text-slate-400">
+            No rates yet. Import a carrier's rate sheet or add one by hand. Your calculator will then
+            suggest the saved rate when you enter the same route.
+          </div>
+        )}
+
+        {shown.map((r) => (
+          <div
+            key={r.id}
+            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-4 flex items-center gap-3"
+          >
+            <div className="min-w-0 flex-1">
+              <div className="font-semibold truncate">
+                {r.from} <span className="text-slate-400">to</span> {r.to}
+              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                {[r.truckType || "Any truck", r.carrier, daysAgo(r.date)].filter(Boolean).join(" · ")}
+              </div>
+              {r.note && <div className="text-xs text-slate-500 dark:text-slate-400 truncate">{r.note}</div>}
+            </div>
+            <div className="text-right">
+              <div className="font-bold text-sky-700 dark:text-sky-300">{money(r.rate)}</div>
+              {confirmId === r.id ? (
+                <div className="text-xs">
+                  <button
+                    className="text-red-600 font-semibold"
+                    onClick={() => {
+                      persist(list.filter((x) => x.id !== r.id));
+                      setConfirmId(null);
+                    }}
+                  >
+                    Delete
+                  </button>{" "}
+                  <button className="text-slate-500" onClick={() => setConfirmId(null)}>
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  className="text-slate-400 hover:text-red-600"
+                  aria-label="Delete rate"
+                  onClick={() => setConfirmId(r.id)}
+                >
+                  <Trash2 className="w-4 h-4 inline" />
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+        {list.length > 0 && shown.length === 0 && (
+          <p className="text-sm text-slate-500 text-center">Nothing matches your search.</p>
+        )}
+      </div>
+    </main>
+  );
+}

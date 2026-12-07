@@ -18,6 +18,7 @@ import {
   Share2,
   Check,
   Settings as SettingsIcon,
+  ArrowLeftRight,
 } from "lucide-react";
 import MyRatesPage from "./MyRatesPage";
 import SettingsPage from "./SettingsPage";
@@ -26,6 +27,9 @@ import CustomersPage from "./CustomersPage";
 import { loadCustomers, ensureCustomer } from "./customers";
 import BookingsPage from "./BookingsPage";
 import InvoicesPage from "./InvoicesPage";
+import LaneRatesPage from "./LaneRatesPage";
+import type { RatePrefill } from "./LaneRatesPage";
+import { findLaneRates, daysAgo } from "./lanes";
 import Toast from "./Toast";
 import QuoteCard, { ChargeLine, buildQuoteText } from "./QuoteCard";
 import { Rates, TRUCK_TYPES, loadRates } from "./rates";
@@ -34,7 +38,7 @@ import QuotesPage from "./QuotesPage";
 import { addSavedQuote, updateSavedQuote, loadSavedQuotes } from "./savedQuotes";
 import AnimatedNumber from "./AnimatedNumber";
 
-type View = "calc" | "customers" | "quotes" | "bookings" | "invoices" | "prospects" | "rates" | "settings";
+type View = "calc" | "customers" | "quotes" | "bookings" | "invoices" | "prospects" | "rates" | "lanes" | "settings";
 
 const EMPTY_FORM = {
   customerName: "",
@@ -44,6 +48,7 @@ const EMPTY_FORM = {
   length: "",
   breadth: "",
   height: "",
+  carrierRate: "",
   toll: "",
   loadingUnloading: "",
   waitingCharge: "",
@@ -73,6 +78,7 @@ const TABS: { id: View; label: string; icon: typeof Calculator }[] = [
   { id: "invoices", label: "Invoices", icon: Receipt },
   { id: "prospects", label: "Prospects", icon: Users },
   { id: "rates", label: "My Rates", icon: Tag },
+  { id: "lanes", label: "Lane Rates", icon: ArrowLeftRight },
   { id: "settings", label: "Settings", icon: SettingsIcon },
 ];
 
@@ -83,12 +89,12 @@ const TAB_BY_ID = Object.fromEntries(TABS.map((t) => [t.id, t])) as Record<View,
 const SIDEBAR_GROUPS: { label: string; ids: View[] }[] = [
   { label: "Sales", ids: ["calc", "quotes", "prospects", "customers"] },
   { label: "Operations", ids: ["bookings", "invoices"] },
-  { label: "Pricing", ids: ["rates"] },
+  { label: "Pricing", ids: ["rates", "lanes"] },
 ];
 
 // Mobile bottom bar: the 5 core tabs, the extras live behind "More"
 const MOBILE_MAIN: View[] = ["calc", "customers", "quotes", "bookings", "invoices"];
-const MOBILE_MORE: View[] = ["prospects", "rates"];
+const MOBILE_MORE: View[] = ["prospects", "rates", "lanes"];
 
 export default function App() {
   const [view, setView] = useState<View>("calc");
@@ -119,6 +125,7 @@ export default function App() {
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [highlight, setHighlight] = useState(false);
+  const [requestPrefill, setRequestPrefill] = useState<RatePrefill>(null);
   const [sharedTick, setSharedTick] = useState(false);
   const resultRef = useRef<HTMLDivElement>(null);
   const highlightTimer = useRef<number | null>(null);
@@ -134,6 +141,29 @@ export default function App() {
     if (isNaN(l) || isNaN(b) || isNaN(h)) return null;
     return l * b * h;
   }, [form.length, form.breadth, form.height]);
+
+  // Forget the pre-filled rate request once the user leaves Lane Rates
+  useEffect(() => {
+    if (view !== "lanes") setRequestPrefill(null);
+  }, [view]);
+
+  // Saved carrier rates for the route typed in the calculator
+  const laneMatches = useMemo(
+    () => findLaneRates(form.pickup, form.drop, form.truckType),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [form.pickup, form.drop, form.truckType, view]
+  );
+  const latestLane = laneMatches[0];
+  const lowestLane = laneMatches.length > 1 ? laneMatches.reduce((a, b) => (b.rate < a.rate ? b : a)) : null;
+
+  function openRequestRate() {
+    const l = parseFloat(form.length);
+    const b = parseFloat(form.breadth);
+    const h = parseFloat(form.height);
+    const cargo = l > 0 && b > 0 && h > 0 ? `${l} x ${b} x ${h} m` : "";
+    setRequestPrefill({ from: form.pickup, to: form.drop, truckType: form.truckType, cargo });
+    setView("lanes");
+  }
 
   const distanceValid = parseFloat(form.distance) > 0;
   const canCalculate =
@@ -156,11 +186,20 @@ export default function App() {
     const waiting = parseFloat(form.waitingCharge) || 0;
     const truckRates = rates.trucks[form.truckType];
 
+    const carrierRate = parseFloat(form.carrierRate) || 0;
+
+    const baseLines: ChargeLine[] =
+      carrierRate > 0
+        ? [{ label: "Freight charges", amount: carrierRate }]
+        : [
+            { label: `Distance charge (${form.truckType})`, amount: distance * truckRates.ratePerKm },
+            { label: "Volume charge", amount: volume * rates.ratePerCubicMeter },
+            { label: `Truck rent (${form.truckType})`, amount: truckRates.truckRent },
+            { label: "Driver charge", amount: rates.driverCharge },
+          ];
+
     const charges: ChargeLine[] = [
-      { label: `Distance charge (${form.truckType})`, amount: distance * truckRates.ratePerKm },
-      { label: "Volume charge", amount: volume * rates.ratePerCubicMeter },
-      { label: `Truck rent (${form.truckType})`, amount: truckRates.truckRent },
-      { label: "Driver charge", amount: rates.driverCharge },
+      ...baseLines,
       ...(toll > 0 ? [{ label: "Toll", amount: toll }] : []),
       ...(loading > 0 ? [{ label: "Loading and unloading", amount: loading }] : []),
       ...(waiting > 0 ? [{ label: "Waiting charge", amount: waiting }] : []),
@@ -462,6 +501,62 @@ export default function App() {
               </div>
             </Field>
 
+            {/* Carrier rate (optional) */}
+            <div className="rounded-xl border border-sky-200 dark:border-sky-500/30 bg-sky-50 dark:bg-sky-500/10 p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-medium text-sky-800 dark:text-sky-300">
+                  Carrier rate (optional)
+                </span>
+                <button
+                  type="button"
+                  onClick={openRequestRate}
+                  className="text-sm font-semibold text-sky-700 dark:text-sky-300 underline underline-offset-2"
+                >
+                  Request rate
+                </button>
+              </div>
+              {latestLane && (
+                <div className="flex items-center justify-between gap-2 rounded-lg bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-500/30 px-3 py-2">
+                  <div className="text-sm min-w-0">
+                    <div className="font-semibold">
+                      {formatCurrency(latestLane.rate)}
+                      <span className="font-normal text-slate-500 dark:text-slate-400">
+                        {" "}
+                        {[latestLane.carrier, daysAgo(latestLane.date)].filter(Boolean).join(" · ")}
+                      </span>
+                    </div>
+                    {lowestLane && lowestLane.id !== latestLane.id && (
+                      <div className="text-xs text-slate-500 dark:text-slate-400">
+                        Lowest saved: {formatCurrency(lowestLane.rate)}
+                        {lowestLane.carrier ? ` (${lowestLane.carrier})` : ""}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => update("carrierRate", String(latestLane.rate))}
+                    className="shrink-0 rounded-lg bg-sky-600 px-3 py-1.5 text-sm font-semibold text-white active:scale-[0.97]"
+                  >
+                    Use
+                  </button>
+                </div>
+              )}
+              <input
+                type="text"
+                inputMode="decimal"
+                value={form.carrierRate}
+                onChange={(e) => update("carrierRate", cleanNumber(e.target.value))}
+                placeholder="Carrier's rate for this load (₹)"
+                enterKeyHint="next"
+                className={inputClass}
+              />
+              {parseFloat(form.carrierRate) > 0 && (
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  The quote will show this as one freight charge. Margin, extras and tax are added on top.
+                </p>
+              )}
+            </div>
+
             {/* Cargo dimensions */}
             <div>
               <div className="flex items-center gap-2 mb-2">
@@ -627,6 +722,7 @@ export default function App() {
       {view === "bookings" && <BookingsPage />}
       {view === "invoices" && <InvoicesPage />}
       {view === "prospects" && <ProspectsPage />}
+      {view === "lanes" && <LaneRatesPage prefill={requestPrefill} />}
       {view === "settings" && (
         <SettingsPage
           settings={appSettings}
