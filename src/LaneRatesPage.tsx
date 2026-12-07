@@ -190,8 +190,14 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
   }
 
   // ----- Import -----
-  function runImport(text: string) {
-    const { rows, skipped } = parseRateSheet(text);
+  function runImport(texts: string[]) {
+    const rows: Omit<LaneRate, "id">[] = [];
+    let skipped = 0;
+    for (const t of texts) {
+      const r = parseRateSheet(t);
+      rows.push(...r.rows);
+      skipped += r.skipped;
+    }
     if (rows.length === 0) {
       setImportMsg(
         "Could not find any rates. Each row needs From, To and Rate. Try the sample format below."
@@ -208,20 +214,30 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
     );
   }
 
+  // Excel files are opened in the browser, every sheet is read like a CSV
+  async function readExcel(file: File) {
+    try {
+      const XLSX = await import("xlsx");
+      const wb = XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: true });
+      runImport(
+        wb.SheetNames.map((n) => XLSX.utils.sheet_to_csv(wb.Sheets[n], { dateNF: "yyyy-mm-dd" }))
+      );
+    } catch {
+      setImportMsg("Could not read this Excel file. Try saving it as CSV, or copy the cells and paste them below.");
+    }
+  }
+
   function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
     if (/\.xlsx?$/i.test(file.name)) {
-      setImportMsg(
-        "Excel files are not supported yet. In Excel, use File > Save As > CSV, or select the cells, copy and paste them in the box below."
-      );
-      e.target.value = "";
+      readExcel(file);
       return;
     }
     const reader = new FileReader();
-    reader.onload = () => runImport(String(reader.result || ""));
+    reader.onload = () => runImport([String(reader.result || "")]);
     reader.readAsText(file);
-    e.target.value = "";
   }
 
   const q = search.trim().toLowerCase();
@@ -534,16 +550,16 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-4 space-y-3">
           <h3 className="font-semibold">Import a carrier rate sheet</h3>
           <p className="text-sm text-slate-600 dark:text-slate-400">
-            Upload a CSV file, or copy the cells from Excel and paste them here. Each row needs From, To
+            Upload an Excel or CSV file, or copy the cells from Excel and paste them here. Each row needs From, To
             and Rate. Truck, Carrier and Date are optional.
           </p>
-          <input ref={fileRef} type="file" accept=".csv,.txt,.tsv" onChange={onFile} className="hidden" />
+          <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv,.txt,.tsv" onChange={onFile} className="hidden" />
           <button
             onClick={() => fileRef.current?.click()}
             className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-sky-300 dark:border-sky-500/40 px-4 py-3 text-sm font-semibold text-sky-700 dark:text-sky-300 transition active:scale-[0.98]"
           >
             <Upload className="w-4 h-4" />
-            Choose CSV file
+            Choose Excel or CSV file
           </button>
           <textarea
             className={input + " min-h-[120px] font-mono text-sm"}
@@ -553,7 +569,7 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
           />
           <div className="flex gap-3">
             <button
-              onClick={() => runImport(pasted)}
+              onClick={() => runImport([pasted])}
               disabled={!pasted.trim()}
               className="flex-1 rounded-xl bg-sky-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-sky-700 active:scale-[0.98] disabled:opacity-50"
             >
