@@ -12,15 +12,19 @@ import {
 } from "lucide-react";
 import { TRUCK_TYPES } from "./rates";
 import { enterNext } from "./enterNext";
+import { loadAppSettings } from "./appSettings";
 import {
   LaneRate,
   loadLaneRates,
   saveLaneRates,
   addLaneRates,
   parseRateSheet,
+  parseWhatsAppRates,
   daysAgo,
   todayStr,
 } from "./lanes";
+
+type PreviewRow = { from: string; to: string; truckType: string; rate: string; on: boolean };
 
 export type RatePrefill = { from: string; to: string; truckType: string; cargo: string } | null;
 
@@ -56,6 +60,8 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
     phone: "",
   });
   const [copied, setCopied] = useState(false);
+  const [customMsg, setCustomMsg] = useState<string | null>(null);
+  const company = loadAppSettings().companyName?.trim() || "";
 
   // Add rate
   const [showAdd, setShowAdd] = useState(false);
@@ -67,6 +73,47 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
   const [pasted, setPasted] = useState("");
   const [importMsg, setImportMsg] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  // Paste a carrier's WhatsApp reply
+  const [wa, setWa] = useState({ text: "", carrier: "" });
+  const [waRows, setWaRows] = useState<PreviewRow[]>([]);
+  const [waUnread, setWaUnread] = useState<string[]>([]);
+  const [waMsg, setWaMsg] = useState<string | null>(null);
+
+  function readWhatsApp() {
+    const { rows, unread } = parseWhatsAppRates(wa.text);
+    setWaRows(rows.map((r) => ({ ...r, rate: String(r.rate), on: true })));
+    setWaUnread(unread);
+    setWaMsg(rows.length === 0 ? "No rates found. Each line needs a route and a rate, like Mumbai-Pune 14ft 9500." : null);
+  }
+
+  function updateWaRow(i: number, patch: Partial<PreviewRow>) {
+    setWaRows(waRows.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
+  }
+
+  function saveWaRows() {
+    const chosen = waRows.filter((r) => r.on && r.from.trim() && r.to.trim() && parseFloat(r.rate) > 0);
+    if (chosen.length === 0) {
+      setWaMsg("Tick at least one row with a route and a rate.");
+      return;
+    }
+    addLaneRates(
+      chosen.map((r) => ({
+        from: r.from.trim(),
+        to: r.to.trim(),
+        truckType: r.truckType.trim(),
+        rate: parseFloat(r.rate),
+        carrier: wa.carrier.trim(),
+        date: todayStr(),
+        note: "",
+      }))
+    );
+    setList(loadLaneRates());
+    setWaMsg(`Saved ${chosen.length} rate${chosen.length === 1 ? "" : "s"}.`);
+    setWaRows([]);
+    setWaUnread([]);
+    setWa({ text: "", carrier: wa.carrier });
+  }
 
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [confirmAll, setConfirmAll] = useState(false);
@@ -84,7 +131,7 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
         year: "numeric",
       })
     : "";
-  const message = [
+  const autoMessage = [
     "Hello, I need a rate for this load:",
     "",
     `Route: ${req.from.trim() || "____"} to ${req.to.trim() || "____"}`,
@@ -93,7 +140,11 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
     ...(pickupText ? [`Pickup date: ${pickupText}`] : []),
     "",
     "Please share your best rate. Thank you.",
+    ...(company ? [company] : []),
   ].join("\n");
+
+  // The user can edit the message before sending; editing stops the auto-fill
+  const message = customMsg ?? autoMessage;
 
   const canSend = req.from.trim() !== "" && req.to.trim() !== "";
 
@@ -253,9 +304,20 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
           onChange={(e) => setReq({ ...req, phone: e.target.value })}
         />
 
-        <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 p-3 text-sm whitespace-pre-wrap text-slate-700 dark:text-slate-300">
-          {message}
-        </div>
+        <textarea
+          className={input + " min-h-[170px] text-sm"}
+          value={message}
+          onChange={(e) => setCustomMsg(e.target.value)}
+        />
+        {customMsg !== null && (
+          <button
+            type="button"
+            onClick={() => setCustomMsg(null)}
+            className="text-xs font-medium text-sky-700 dark:text-sky-300 underline underline-offset-2"
+          >
+            Reset message
+          </button>
+        )}
 
         <div className="flex gap-3">
           <button
@@ -278,6 +340,100 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
         <p className="text-xs text-slate-500 dark:text-slate-400">
           When the carrier replies, add their rate below so it fills your next quote automatically.
         </p>
+      </div>
+
+      {/* Paste a carrier's WhatsApp reply */}
+      <div
+        onKeyDown={enterNext()}
+        className="rounded-2xl border border-sky-200 dark:border-sky-500/30 bg-white dark:bg-slate-900 p-4 space-y-3"
+      >
+        <div className="flex items-center gap-2">
+          <MessageCircle className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+          <h3 className="font-semibold">Paste a carrier's WhatsApp reply</h3>
+        </div>
+        <input
+          className={input}
+          enterKeyHint="next"
+          placeholder="Carrier name (optional)"
+          value={wa.carrier}
+          onChange={(e) => setWa({ ...wa, carrier: e.target.value })}
+        />
+        <textarea
+          className={input + " min-h-[100px] text-sm"}
+          placeholder={"Paste here, e.g.\nMumbai-Pune 14ft 9500\nMumbai to Delhi 32ft 62k"}
+          value={wa.text}
+          onChange={(e) => setWa({ ...wa, text: e.target.value })}
+        />
+        <button
+          onClick={readWhatsApp}
+          disabled={!wa.text.trim()}
+          className="w-full rounded-xl bg-sky-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-sky-700 active:scale-[0.98] disabled:opacity-50"
+        >
+          Read rates
+        </button>
+
+        {waRows.length > 0 && (
+          <div className="space-y-2">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Check the rates below. You can edit any box or untick a row.
+            </p>
+            {waRows.map((r, i) => (
+              <div
+                key={i}
+                className="rounded-xl border border-slate-200 dark:border-slate-700 p-2 grid grid-cols-[auto_1fr_1fr] gap-2 items-center"
+              >
+                <input
+                  type="checkbox"
+                  checked={r.on}
+                  onChange={(e) => updateWaRow(i, { on: e.target.checked })}
+                  className="w-5 h-5 accent-sky-600"
+                />
+                <input
+                  className={input + " !py-2 !text-sm"}
+                  value={r.from}
+                  onChange={(e) => updateWaRow(i, { from: e.target.value })}
+                />
+                <input
+                  className={input + " !py-2 !text-sm"}
+                  value={r.to}
+                  onChange={(e) => updateWaRow(i, { to: e.target.value })}
+                />
+                <span />
+                <input
+                  className={input + " !py-2 !text-sm"}
+                  placeholder="Truck"
+                  value={r.truckType}
+                  onChange={(e) => updateWaRow(i, { truckType: e.target.value })}
+                />
+                <input
+                  className={input + " !py-2 !text-sm"}
+                  inputMode="decimal"
+                  placeholder="Rate ₹"
+                  value={r.rate}
+                  onChange={(e) => updateWaRow(i, { rate: cleanNumber(e.target.value) })}
+                />
+              </div>
+            ))}
+            <button
+              onClick={saveWaRows}
+              className="w-full rounded-xl bg-sky-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-sky-700 active:scale-[0.98]"
+            >
+              Save selected rates
+            </button>
+          </div>
+        )}
+
+        {waUnread.length > 0 && (
+          <div className="rounded-xl bg-slate-100 dark:bg-slate-800 p-3 text-xs text-slate-600 dark:text-slate-400 space-y-1">
+            <div className="font-semibold">Could not read:</div>
+            {waUnread.map((l, i) => (
+              <div key={i} className="truncate">
+                {l}
+              </div>
+            ))}
+          </div>
+        )}
+        {waMsg && <p className="text-sm rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2">{waMsg}</p>}
       </div>
 
       {/* Add / import buttons */}

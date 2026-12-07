@@ -52,10 +52,11 @@ function placeMatches(a: string, b: string) {
 export function findLaneRates(from: string, to: string, truckType?: string): LaneRate[] {
   if (!from.trim() || !to.trim()) return [];
   const truck = norm(truckType || "");
+  // Same truck (or "any truck") rates come first, then others (e.g. "14ft" from WhatsApp), newest first
+  const fits = (r: LaneRate) => !truck || !r.truckType || norm(r.truckType) === truck;
   return loadLaneRates()
     .filter((r) => placeMatches(r.from, from) && placeMatches(r.to, to))
-    .filter((r) => !truck || !r.truckType || norm(r.truckType) === truck)
-    .sort((a, b) => b.date.localeCompare(a.date));
+    .sort((a, b) => Number(fits(b)) - Number(fits(a)) || b.date.localeCompare(a.date));
 }
 
 export function daysAgo(date: string): string {
@@ -177,4 +178,58 @@ export function parseRateSheet(text: string): { rows: Omit<LaneRate, "id">[]; sk
     });
   }
   return { rows, skipped };
+}
+
+// ---------- Paste a carrier's WhatsApp reply ----------
+
+export type ReadRate = { from: string; to: string; truckType: string; rate: number };
+
+const TRUCK_WORDS =
+  /\b\d+(?:\.\d+)?\s*(?:ft|feet|foot|ton|tons|tonne|tonnes|mt)\b|\b(?:tata\s*ace|ace|mini|407|709|container|trailer|tempo|pickup)\b/i;
+
+function readRateNumber(line: string): { rate: number; rest: string } | null {
+  const re = /(?:₹|rs\.?|inr)?\s*(\d[\d,]*(?:\.\d+)?)\s*(k|lakhs?|lacs?|l)?(?![a-z])(?:\s*\/-)?/gi;
+  let match: RegExpExecArray | null;
+  let last: RegExpExecArray | null = null;
+  while ((match = re.exec(line)) !== null) last = match;
+  if (!last) return null;
+  const base = parseFloat(last[1].replace(/,/g, ""));
+  const suffix = (last[2] || "").toLowerCase();
+  const rate = suffix === "k" ? base * 1000 : suffix ? base * 100000 : base;
+  if (!rate || rate < 100) return null;
+  return { rate: Math.round(rate), rest: line.slice(0, last.index) + " " + line.slice(last.index + last[0].length) };
+}
+
+export function parseWhatsAppRates(text: string): { rows: ReadRate[]; unread: string[] } {
+  const rows: ReadRate[] = [];
+  const unread: string[] = [];
+  for (const raw of text.split(/\r?\n/)) {
+    let line = raw.trim();
+    if (!line) continue;
+    // remove WhatsApp prefixes like "[10:30, 7/12/2026] Name:" and bullets / numbering
+    line = line.replace(/^\[[^\]]*\]\s*[^:]*:\s*/, "").replace(/^\s*(?:[-•*]|\d+[.)])\s+/, "").trim();
+    if (!line) continue;
+
+    const truckMatch = TRUCK_WORDS.exec(line);
+    const truckType = truckMatch ? truckMatch[0].trim() : "";
+    if (truckMatch) line = line.replace(truckMatch[0], " ");
+
+    const found = readRateNumber(line);
+    if (!found) {
+      unread.push(raw.trim());
+      continue;
+    }
+    const route = found.rest.replace(/[:,=@]/g, " ").replace(/\s+/g, " ").trim();
+    let parts = route.split(/\s*(?:-|–|—|→|>|\bto\b)\s*/i).map((p) => p.trim()).filter(Boolean);
+    if (parts.length === 1) {
+      const words = parts[0].split(" ");
+      if (words.length === 2) parts = words;
+    }
+    if (parts.length !== 2) {
+      unread.push(raw.trim());
+      continue;
+    }
+    rows.push({ from: parts[0], to: parts[1], truckType, rate: found.rate });
+  }
+  return { rows, unread };
 }

@@ -14,7 +14,7 @@ import {
   Building2,
   ClipboardList,
   Receipt,
-  MoreHorizontal,
+  Home as HomeIcon,
   Share2,
   Check,
   Settings as SettingsIcon,
@@ -28,6 +28,7 @@ import { loadCustomers, ensureCustomer } from "./customers";
 import BookingsPage from "./BookingsPage";
 import InvoicesPage from "./InvoicesPage";
 import LaneRatesPage from "./LaneRatesPage";
+import HomePage from "./HomePage";
 import type { RatePrefill } from "./LaneRatesPage";
 import { findLaneRates, daysAgo } from "./lanes";
 import Toast from "./Toast";
@@ -38,7 +39,7 @@ import QuotesPage from "./QuotesPage";
 import { addSavedQuote, updateSavedQuote, loadSavedQuotes } from "./savedQuotes";
 import AnimatedNumber from "./AnimatedNumber";
 
-type View = "calc" | "customers" | "quotes" | "bookings" | "invoices" | "prospects" | "rates" | "lanes" | "settings";
+type View = "home" | "calc" | "customers" | "quotes" | "bookings" | "invoices" | "prospects" | "rates" | "lanes" | "settings";
 
 const EMPTY_FORM = {
   customerName: "",
@@ -71,6 +72,7 @@ function cleanNumber(v: string) {
 const BAR_COLORS = ["#14b8a6", "#f59e0b", "#38bdf8", "#a78bfa", "#fb7185", "#84cc16", "#94a3b8"];
 
 const TABS: { id: View; label: string; icon: typeof Calculator }[] = [
+  { id: "home", label: "Home", icon: HomeIcon },
   { id: "calc", label: "Calculator", icon: Calculator },
   { id: "customers", label: "Customers", icon: Building2 },
   { id: "quotes", label: "Quotes", icon: FileText },
@@ -87,18 +89,18 @@ const TAB_BY_ID = Object.fromEntries(TABS.map((t) => [t.id, t])) as Record<View,
 
 // Desktop sidebar: tabs grouped by what the user is doing
 const SIDEBAR_GROUPS: { label: string; ids: View[] }[] = [
+  { label: "Start", ids: ["home"] },
   { label: "Sales", ids: ["calc", "quotes", "prospects", "customers"] },
   { label: "Operations", ids: ["bookings", "invoices"] },
   { label: "Pricing", ids: ["rates", "lanes"] },
 ];
 
-// Mobile bottom bar: the 5 core tabs, the extras live behind "More"
-const MOBILE_MAIN: View[] = ["calc", "customers", "quotes", "bookings", "invoices"];
-const MOBILE_MORE: View[] = ["prospects", "rates", "lanes"];
+// Mobile bottom bar: Home shows every feature as tiles, the rest are the daily tabs
+const MOBILE_MAIN: View[] = ["home", "calc", "lanes", "quotes", "bookings", "invoices"];
 
 export default function App() {
-  const [view, setView] = useState<View>("calc");
-  const [moreOpen, setMoreOpen] = useState(false);
+  // Phones open on the Home tiles, desktop opens on the Calculator
+  const [view, setView] = useState<View>(() => (window.innerWidth < 640 ? "home" : "calc"));
   const viewBeforeSettings = useRef<View>("calc");
 
   // Gear icon toggles: open Settings, click again to go back to where you were
@@ -109,7 +111,6 @@ export default function App() {
       viewBeforeSettings.current = view;
       setView("settings");
     }
-    setMoreOpen(false);
   }
   const [rates, setRates] = useState<Rates>(loadRates);
   const [appSettings, setAppSettings] = useState<AppSettings>(loadAppSettings);
@@ -337,15 +338,21 @@ export default function App() {
       {/* Header */}
       <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 sticky top-0 z-10">
         <div className="max-w-2xl sm:max-w-none mx-auto px-4 sm:px-6 py-4 flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-orange-500 flex items-center justify-center shadow-sm">
-            <Truck className="w-6 h-6 text-white" />
-          </div>
-          <div className="flex-1">
-            <h1 className="text-xl font-bold tracking-tight">{brandTitle}</h1>
-            <p className="text-xs text-slate-500 dark:text-slate-400 -mt-0.5">
-              Freight price calculator
-            </p>
-          </div>
+          <button
+            onClick={() => setView("home")}
+            aria-label="Home"
+            className="flex flex-1 items-center gap-3 text-left active:opacity-70"
+          >
+            <div className="w-10 h-10 rounded-xl bg-orange-500 flex items-center justify-center shadow-sm">
+              <Truck className="w-6 h-6 text-white" />
+            </div>
+            <div>
+              <h1 className="text-xl font-bold tracking-tight">{brandTitle}</h1>
+              <p className="text-xs text-slate-500 dark:text-slate-400 -mt-0.5">
+                Freight price calculator
+              </p>
+            </div>
+          </button>
           <button
             onClick={toggleSettings}
             aria-label="Settings"
@@ -522,7 +529,7 @@ export default function App() {
                       {formatCurrency(latestLane.rate)}
                       <span className="font-normal text-slate-500 dark:text-slate-400">
                         {" "}
-                        {[latestLane.carrier, daysAgo(latestLane.date)].filter(Boolean).join(" · ")}
+                        {[latestLane.truckType, latestLane.carrier, daysAgo(latestLane.date)].filter(Boolean).join(" · ")}
                       </span>
                     </div>
                     {lowestLane && lowestLane.id !== latestLane.id && (
@@ -716,6 +723,7 @@ export default function App() {
         </main>
       )}
 
+      {view === "home" && <HomePage onGo={setView} />}
       {view === "customers" && <CustomersPage />}
       {view === "rates" && <MyRatesPage onSaved={() => setRates(loadRates())} />}
       {view === "quotes" && <QuotesPage onGoToBookings={() => setView("bookings")} />}
@@ -797,38 +805,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Bottom tabs (mobile): 5 core tabs + More */}
-      {moreOpen && (
-        <div className="sm:hidden fixed inset-0 z-20" onClick={() => setMoreOpen(false)}>
-          <div
-            className="absolute bottom-16 inset-x-0 mx-3 mb-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-xl p-3 grid grid-cols-2 gap-2"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {MOBILE_MORE.map((id) => {
-              const t = TAB_BY_ID[id];
-              const Icon = t.icon;
-              return (
-                <button
-                  key={id}
-                  onClick={() => {
-                    setView(id);
-                    setMoreOpen(false);
-                  }}
-                  className={`flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium ${
-                    view === id
-                      ? "bg-orange-50 dark:bg-orange-500/10 text-orange-700 dark:text-orange-300"
-                      : "bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
-                  }`}
-                >
-                  <Icon className="w-5 h-5" />
-                  {t.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
+      {/* Bottom tabs (mobile) */}
       <nav className="sm:hidden fixed bottom-0 inset-x-0 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-700 z-10 pb-[env(safe-area-inset-bottom)]">
         <div className="flex">
           {MOBILE_MAIN.map((id) => {
@@ -837,10 +814,7 @@ export default function App() {
             return (
               <button
                 key={id}
-                onClick={() => {
-                  setView(id);
-                  setMoreOpen(false);
-                }}
+                onClick={() => setView(id)}
                 className={`flex-1 min-w-0 flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-medium transition ${
                   view === id ? "text-orange-600" : "text-slate-500 dark:text-slate-400"
                 }`}
@@ -850,15 +824,6 @@ export default function App() {
               </button>
             );
           })}
-          <button
-            onClick={() => setMoreOpen((v) => !v)}
-            className={`flex-1 min-w-0 flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-medium transition ${
-              MOBILE_MORE.includes(view) || moreOpen ? "text-orange-600" : "text-slate-500 dark:text-slate-400"
-            }`}
-          >
-            <MoreHorizontal className="w-5 h-5" />
-            More
-          </button>
         </div>
       </nav>
 
