@@ -29,6 +29,7 @@ import BookingsPage from "./BookingsPage";
 import InvoicesPage from "./InvoicesPage";
 import LaneRatesPage from "./LaneRatesPage";
 import HomePage from "./HomePage";
+import Logo from "./Logo";
 import type { RatePrefill } from "./LaneRatesPage";
 import { findLaneRates, daysAgo } from "./lanes";
 import Toast from "./Toast";
@@ -343,13 +344,11 @@ export default function App() {
             aria-label="Home"
             className="flex flex-1 items-center gap-3 text-left active:opacity-70"
           >
-            <div className="w-10 h-10 rounded-xl bg-orange-500 flex items-center justify-center shadow-sm">
-              <Truck className="w-6 h-6 text-white" />
-            </div>
+            <Logo size={40} />
             <div>
               <h1 className="text-xl font-bold tracking-tight">{brandTitle}</h1>
               <p className="text-xs text-slate-500 dark:text-slate-400 -mt-0.5">
-                Freight price calculator
+                Rates to quotes, instantly
               </p>
             </div>
           </button>
