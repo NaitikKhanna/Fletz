@@ -11,6 +11,7 @@ import {
   Check,
 } from "lucide-react";
 import { TRUCK_TYPES } from "./rates";
+import { enterNext } from "./enterNext";
 import {
   LaneRate,
   loadLaneRates,
@@ -191,7 +192,10 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
       </div>
 
       {/* Request rate */}
-      <div className="rounded-2xl border border-sky-200 dark:border-sky-500/30 bg-sky-50 dark:bg-sky-500/10 p-4 space-y-3">
+      <div
+        onKeyDown={enterNext()}
+        className="rounded-2xl border border-sky-200 dark:border-sky-500/30 bg-sky-50 dark:bg-sky-500/10 p-4 space-y-3"
+      >
         <div className="flex items-center gap-2">
           <Send className="w-4 h-4 text-sky-600 dark:text-sky-400" />
           <h3 className="font-semibold">Ask a carrier for a rate</h3>
@@ -199,12 +203,14 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
         <div className="grid grid-cols-2 gap-3">
           <input
             className={input}
+            enterKeyHint="next"
             placeholder="From"
             value={req.from}
             onChange={(e) => setReq({ ...req, from: e.target.value })}
           />
           <input
             className={input}
+            enterKeyHint="next"
             placeholder="To"
             value={req.to}
             onChange={(e) => setReq({ ...req, to: e.target.value })}
@@ -225,6 +231,7 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
           </select>
           <input
             className={input}
+            enterKeyHint="next"
             type="date"
             value={req.pickup}
             onChange={(e) => setReq({ ...req, pickup: e.target.value })}
@@ -232,12 +239,14 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
         </div>
         <input
           className={input}
+            enterKeyHint="next"
           placeholder="Cargo (e.g. 2 x 1.5 x 1.5 m, 800 kg)"
           value={req.cargo}
           onChange={(e) => setReq({ ...req, cargo: e.target.value })}
         />
         <input
           className={input}
+            enterKeyHint="next"
           type="tel"
           placeholder="Carrier's WhatsApp number with country code (optional)"
           value={req.phone}
@@ -297,17 +306,22 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
       </div>
 
       {showAdd && (
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-4 space-y-3">
+        <div
+          onKeyDown={enterNext(saveRate)}
+          className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-4 space-y-3"
+        >
           <h3 className="font-semibold">New carrier rate</h3>
           <div className="grid grid-cols-2 gap-3">
             <input
               className={input}
+            enterKeyHint="next"
               placeholder="From *"
               value={add.from}
               onChange={(e) => setAdd({ ...add, from: e.target.value })}
             />
             <input
               className={input}
+            enterKeyHint="next"
               placeholder="To *"
               value={add.to}
               onChange={(e) => setAdd({ ...add, to: e.target.value })}
@@ -328,6 +342,7 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
             </select>
             <input
               className={input}
+            enterKeyHint="next"
               type="text"
               inputMode="decimal"
               placeholder="Rate (₹) *"
@@ -337,12 +352,14 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
           </div>
           <input
             className={input}
+            enterKeyHint="next"
             placeholder="Carrier name"
             value={add.carrier}
             onChange={(e) => setAdd({ ...add, carrier: e.target.value })}
           />
           <input
             className={input}
+            enterKeyHint="next"
             placeholder="Note (optional)"
             value={add.note}
             onChange={(e) => setAdd({ ...add, note: e.target.value })}
