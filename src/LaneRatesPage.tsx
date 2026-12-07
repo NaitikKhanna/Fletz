@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { TRUCK_TYPES } from "./rates";
 import { enterNext } from "./enterNext";
+import Toast from "./Toast";
 import { loadAppSettings } from "./appSettings";
 import {
   LaneRate,
@@ -91,12 +92,39 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
     setWaRows(waRows.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
   }
 
+  // After any save: show a clear green message, mark the new rows and scroll to the list
+  const [toast, setToast] = useState<{ id: number; message: string; actionLabel?: string; onAction?: () => void } | null>(null);
+  const [newIds, setNewIds] = useState<string[]>([]);
+  const newTimer = useRef<number | null>(null);
+
+  function showToast(message: string, actionLabel?: string, onAction?: () => void) {
+    setToast({ id: Date.now(), message, actionLabel, onAction });
+  }
+  const listRef = useRef<HTMLDivElement>(null);
+
+  function showAdded(before: LaneRate[], message: string) {
+    const fresh = loadLaneRates();
+    const old = new Set(before.map((r) => r.id));
+    setList(fresh);
+    setNewIds(fresh.filter((r) => !old.has(r.id)).map((r) => r.id));
+    // the green outline and NEW tag fade away by themselves
+    if (newTimer.current) window.clearTimeout(newTimer.current);
+    newTimer.current = window.setTimeout(() => setNewIds([]), 6000);
+    showToast(message);
+    setSearch("");
+    setShowAdd(false);
+    setShowImport(false);
+    setImportMsg(null);
+    window.setTimeout(() => listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+  }
+
   function saveWaRows() {
     const chosen = waRows.filter((r) => r.on && r.from.trim() && r.to.trim() && parseFloat(r.rate) > 0);
     if (chosen.length === 0) {
       setWaMsg("Tick at least one row with a route and a rate.");
       return;
     }
+    const before = list;
     addLaneRates(
       chosen.map((r) => ({
         from: r.from.trim(),
@@ -108,15 +136,24 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
         note: "",
       }))
     );
-    setList(loadLaneRates());
-    setWaMsg(`Saved ${chosen.length} rate${chosen.length === 1 ? "" : "s"}.`);
+    showAdded(before, `Saved ${chosen.length} rate${chosen.length === 1 ? "" : "s"} from the WhatsApp reply`);
+    setWaMsg(null);
     setWaRows([]);
     setWaUnread([]);
     setWa({ text: "", carrier: wa.carrier });
   }
 
-  const [confirmId, setConfirmId] = useState<string | null>(null);
-  const [confirmAll, setConfirmAll] = useState(false);
+  // Delete right away, with an Undo that brings the removed rates back for a few seconds
+  function removeRates(ids: string[], message: string) {
+    const before = list;
+    const gone = new Set(ids);
+    persist(before.filter((r) => !gone.has(r.id)));
+    showToast(message, "Undo", () => {
+      const current = new Set(loadLaneRates().map((r) => r.id));
+      persist(before.filter((r) => gone.has(r.id) || current.has(r.id)));
+      setToast(null);
+    });
+  }
 
   function persist(next: LaneRate[]) {
     setList(next);
@@ -173,6 +210,7 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
       setAddError("Enter From, To and a rate");
       return;
     }
+    const before = list;
     addLaneRates([
       {
         from: add.from.trim(),
@@ -184,7 +222,7 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
         note: add.note.trim(),
       },
     ]);
-    setList(loadLaneRates());
+    showAdded(before, "Rate saved");
     setAdd({ from: "", to: "", truckType: "", rate: "", carrier: "", note: "" });
     setAddError(null);
   }
@@ -204,13 +242,14 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
       );
       return;
     }
+    const before = list;
     addLaneRates(rows);
-    setList(loadLaneRates());
     setPasted("");
-    setImportMsg(
+    showAdded(
+      before,
       `Imported ${rows.length} rate${rows.length === 1 ? "" : "s"}${
-        skipped > 0 ? `, skipped ${skipped} row${skipped === 1 ? "" : "s"} without a route or rate` : ""
-      }.`
+        skipped > 0 ? `. Skipped ${skipped} row${skipped === 1 ? "" : "s"} without a route or rate` : ""
+      }`
     );
   }
 
@@ -589,31 +628,17 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
       )}
 
       {/* Saved rates */}
-      <div className="space-y-3">
+      <div ref={listRef} className="space-y-3 scroll-mt-20">
         <div className="flex items-center justify-between">
           <h3 className="font-semibold">Saved rates ({list.length})</h3>
-          {list.length > 0 &&
-            (confirmAll ? (
-              <span className="text-sm">
-                Delete all?{" "}
-                <button
-                  className="text-red-600 font-semibold"
-                  onClick={() => {
-                    persist([]);
-                    setConfirmAll(false);
-                  }}
-                >
-                  Yes
-                </button>{" "}
-                <button className="text-slate-500" onClick={() => setConfirmAll(false)}>
-                  No
-                </button>
-              </span>
-            ) : (
-              <button className="text-sm text-slate-500 hover:text-red-600" onClick={() => setConfirmAll(true)}>
-                Delete all
-              </button>
-            ))}
+          {list.length > 0 && (
+            <button
+              className="text-sm text-slate-500 hover:text-red-600"
+              onClick={() => removeRates(list.map((r) => r.id), `Deleted ${list.length} rate${list.length === 1 ? "" : "s"}`)}
+            >
+              Delete all
+            </button>
+          )}
         </div>
 
         {list.length > 0 && (
@@ -638,11 +663,20 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
         {shown.map((r) => (
           <div
             key={r.id}
-            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-4 flex items-center gap-3"
+            className={`bg-white dark:bg-slate-900 rounded-2xl border shadow-sm p-4 flex items-center gap-3 ${
+              newIds.includes(r.id)
+                ? "border-green-400 dark:border-green-500/60 ring-2 ring-green-100 dark:ring-green-500/20"
+                : "border-slate-200 dark:border-slate-700"
+            }`}
           >
             <div className="min-w-0 flex-1">
               <div className="font-semibold truncate">
                 {r.from} <span className="text-slate-400">to</span> {r.to}
+                {newIds.includes(r.id) && (
+                  <span className="ml-2 rounded-full bg-green-100 dark:bg-green-500/20 px-2 py-0.5 text-[10px] font-bold uppercase text-green-700 dark:text-green-300 align-middle">
+                    New
+                  </span>
+                )}
               </div>
               <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
                 {[r.truckType || "Any truck", r.carrier, daysAgo(r.date)].filter(Boolean).join(" · ")}
@@ -651,30 +685,13 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
             </div>
             <div className="text-right">
               <div className="font-bold text-sky-700 dark:text-sky-300">{money(r.rate)}</div>
-              {confirmId === r.id ? (
-                <div className="text-xs">
-                  <button
-                    className="text-red-600 font-semibold"
-                    onClick={() => {
-                      persist(list.filter((x) => x.id !== r.id));
-                      setConfirmId(null);
-                    }}
-                  >
-                    Delete
-                  </button>{" "}
-                  <button className="text-slate-500" onClick={() => setConfirmId(null)}>
-                    Cancel
-                  </button>
-                </div>
-              ) : (
-                <button
-                  className="text-slate-400 hover:text-red-600"
-                  aria-label="Delete rate"
-                  onClick={() => setConfirmId(r.id)}
-                >
-                  <Trash2 className="w-4 h-4 inline" />
-                </button>
-              )}
+              <button
+                className="text-slate-400 hover:text-red-600 p-1"
+                aria-label="Delete rate"
+                onClick={() => removeRates([r.id], "Rate deleted")}
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
             </div>
           </div>
         ))}
@@ -682,6 +699,15 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
           <p className="text-sm text-slate-500 text-center">Nothing matches your search.</p>
         )}
       </div>
+      {toast && (
+        <Toast
+          key={toast.id}
+          message={toast.message}
+          actionLabel={toast.actionLabel}
+          onAction={toast.onAction}
+          onClose={() => setToast(null)}
+        />
+      )}
     </main>
   );
 }
