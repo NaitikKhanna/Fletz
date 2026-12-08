@@ -455,7 +455,7 @@ export default function App() {
                 type="text"
                 value={form.customerName}
                 onChange={(e) => update("customerName", e.target.value)}
-                placeholder="e.g. Acme Logistics"
+                placeholder="Enter name"
                 list="fletz-customers"
                 enterKeyHint="next"
                 className={inputClass}
@@ -474,7 +474,7 @@ export default function App() {
                   type="text"
                   value={form.pickup}
                   onChange={(e) => update("pickup", e.target.value)}
-                  placeholder="e.g. Mumbai"
+                  placeholder="Enter location"
                   enterKeyHint="next"
                 className={inputClass}
                 />
@@ -484,7 +484,7 @@ export default function App() {
                   type="text"
                   value={form.drop}
                   onChange={(e) => update("drop", e.target.value)}
-                  placeholder="e.g. Pune"
+                  placeholder="Enter location"
                   enterKeyHint="next"
                 className={inputClass}
                 />
@@ -498,7 +498,7 @@ export default function App() {
                 inputMode="decimal"
                 value={form.distance}
                 onChange={(e) => update("distance", cleanNumber(e.target.value))}
-                placeholder="e.g. 150"
+                placeholder="Distance in kilometers"
                 enterKeyHint="next"
                 className={inputClass}
               />
