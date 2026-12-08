@@ -78,7 +78,7 @@ export default function SettingsPage({ settings, onChange }: Props) {
             type="text"
             value={settings.companyName}
             onChange={(e) => persist({ ...settings, companyName: e.target.value })}
-            placeholder="e.g. Sharma Transport Co."
+            placeholder="Enter your company name "
             className="w-full rounded-xl border border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 px-3.5 py-3 text-base placeholder:text-slate-400 outline-none transition focus:border-orange-500 focus:ring-2 focus:ring-orange-100"
           />
         </div>
