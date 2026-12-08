@@ -56,7 +56,7 @@ export default function HomePage({ onGo }: { onGo: (t: HomeTarget) => void }) {
       icon: ArrowLeftRight,
       carrier: true,
     },
-    { id: "quotes", label: "Quotes", hint: quotes ? plural(quotes, "quote") : "None yet", icon: FileText },
+    { id: "quotes", label: "Saved Quotes", hint: quotes ? plural(quotes, "quote") : "None yet", icon: FileText },
     {
       id: "bookings",
       label: "Bookings",

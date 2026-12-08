@@ -74,7 +74,7 @@ const TABS: { id: View; label: string; icon: typeof Calculator }[] = [
   { id: "home", label: "Home", icon: HomeIcon },
   { id: "calc", label: "Calculator", icon: Calculator },
   { id: "customers", label: "Customers", icon: Building2 },
-  { id: "quotes", label: "Quotes", icon: FileText },
+  { id: "quotes", label: "Saved Quotes", icon: FileText },
   { id: "bookings", label: "Bookings", icon: ClipboardList },
   { id: "invoices", label: "Invoices", icon: Receipt },
   { id: "prospects", label: "Prospects", icon: Users },
@@ -126,6 +126,9 @@ export default function App() {
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [highlight, setHighlight] = useState(false);
+  // Quotes calculated since the user last opened Saved Quotes (shown as a glowing number)
+  const [unseenQuotes, setUnseenQuotes] = useState(0);
+  const [focusQuoteId, setFocusQuoteId] = useState<string | null>(null);
   const [requestPrefill, setRequestPrefill] = useState<RatePrefill>(null);
   const resultRef = useRef<HTMLDivElement>(null);
   const highlightTimer = useRef<number | null>(null);
@@ -141,6 +144,12 @@ export default function App() {
     if (isNaN(l) || isNaN(b) || isNaN(h)) return null;
     return l * b * h;
   }, [form.length, form.breadth, form.height]);
+
+  // Opening Saved Quotes clears the number; leaving it clears the highlighted quote
+  useEffect(() => {
+    if (view === "quotes") setUnseenQuotes(0);
+    else setFocusQuoteId(null);
+  }, [view]);
 
   // Forget the pre-filled rate request once the user leaves Lane Rates
   useEffect(() => {
@@ -288,6 +297,16 @@ export default function App() {
       }),
     });
     ensureCustomer(form.customerName);
+    setUnseenQuotes((n) => n + 1);
+    setToast({
+      message: "Quote saved",
+      actionLabel: "Tap to preview",
+      onAction: () => {
+        setFocusQuoteId(savedId);
+        setView("quotes");
+        setToast(null);
+      },
+    });
     setTimeout(() => {
       resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       setHighlight(true);
@@ -404,6 +423,7 @@ export default function App() {
                   >
                     <Icon className="w-[18px] h-[18px]" />
                     {t.label}
+                    {id === "quotes" && <NavBadge count={unseenQuotes} className="ml-auto" />}
                   </button>
                 );
               })}
@@ -737,7 +757,7 @@ export default function App() {
       {view === "home" && <HomePage onGo={setView} />}
       {view === "customers" && <CustomersPage />}
       {view === "rates" && <MyRatesPage onSaved={() => setRates(loadRates())} />}
-      {view === "quotes" && <QuotesPage onGoToBookings={() => setView("bookings")} />}
+      {view === "quotes" && <QuotesPage onGoToBookings={() => setView("bookings")} highlightId={focusQuoteId} />}
       {view === "bookings" && <BookingsPage />}
       {view === "invoices" && <InvoicesPage />}
       {view === "prospects" && <ProspectsPage />}
@@ -769,8 +789,11 @@ export default function App() {
                   view === id ? "text-orange-600" : "text-slate-500 dark:text-slate-400"
                 }`}
               >
-                <Icon className="w-5 h-5" />
-                {t.label}
+                <span className="relative">
+                  <Icon className="w-5 h-5" />
+                  {id === "quotes" && <NavBadge count={unseenQuotes} className="absolute -top-2 -right-3" />}
+                </span>
+                <span className="text-center leading-tight px-0.5">{t.label}</span>
               </button>
             );
           })}
@@ -791,6 +814,18 @@ export default function App() {
         @keyframes drive { 0% { left: 3%; opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } 100% { left: 90%; opacity: 0; } }
       `}</style>
     </div>
+  );
+}
+
+// Small glowing number shown next to a tab (hidden when the count is 0)
+function NavBadge({ count, className = "" }: { count: number; className?: string }) {
+  if (count <= 0) return null;
+  return (
+    <span
+      className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-orange-500 px-1 text-[10px] font-bold text-white shadow-[0_0_10px_2px_rgba(45,212,191,0.7)] animate-pulse ${className}`}
+    >
+      {count}
+    </span>
   );
 }
 

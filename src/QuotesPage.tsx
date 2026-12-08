@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Search, Copy, Check, MessageCircle, Trash2, ArrowRight } from "lucide-react";
 import {
   loadSavedQuotes,
@@ -21,7 +21,26 @@ function statusOf(q: SavedQuote): QuoteStatus {
 
 type ToastState = { message: string; actionLabel?: string; onAction?: () => void } | null;
 
-export default function QuotesPage({ onGoToBookings }: { onGoToBookings?: () => void }) {
+export default function QuotesPage({
+  onGoToBookings,
+  highlightId,
+}: {
+  onGoToBookings?: () => void;
+  highlightId?: string | null;
+}) {
+  // A quote opened from the "Quote saved" message glows for a moment and scrolls into view
+  const [glowId, setGlowId] = useState<string | null>(highlightId ?? null);
+  useEffect(() => {
+    if (!highlightId) return;
+    setGlowId(highlightId);
+    window.setTimeout(
+      () => document.getElementById("quote-" + highlightId)?.scrollIntoView({ behavior: "smooth", block: "center" }),
+      80
+    );
+    const t = window.setTimeout(() => setGlowId(null), 3500);
+    return () => window.clearTimeout(t);
+  }, [highlightId]);
+
   const [quotes, setQuotes] = useState<SavedQuote[]>(loadSavedQuotes);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<QuoteStatus | "All">("All");
@@ -129,7 +148,12 @@ export default function QuotesPage({ onGoToBookings }: { onGoToBookings?: () => 
           {filtered.map((q) => (
             <div
               key={q.id}
-              className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-sm p-4"
+              id={"quote-" + q.id}
+              className={`bg-white dark:bg-slate-900 rounded-2xl border shadow-sm p-4 transition duration-500 ${
+                glowId === q.id
+                  ? "border-orange-400 ring-4 ring-orange-200 dark:ring-orange-500/30"
+                  : "border-slate-200 dark:border-slate-700"
+              }`}
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
