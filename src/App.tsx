@@ -367,6 +367,11 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+      {/* Hides the browser's little dropdown arrow on inputs that have name suggestions (the suggestions still work) */}
+      <style>{`
+        input[list]::-webkit-calendar-picker-indicator { display: none !important; opacity: 0 !important; }
+        input[list]::-webkit-list-button { display: none !important; }
+      `}</style>
       {/* Header */}
       <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 sticky top-0 z-10">
         <div className="max-w-2xl sm:max-w-none mx-auto px-4 sm:px-6 py-4 flex items-center gap-3">
