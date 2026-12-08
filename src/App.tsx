@@ -117,6 +117,7 @@ export default function App() {
   const [price, setPrice] = useState<number | null>(null);
   const [quote, setQuote] = useState<{
     charges: ChargeLine[];
+    customerCharges: ChargeLine[];
     marginOnly: number;
     appliedMinimum: boolean;
     gstPercent: number;
@@ -214,8 +215,22 @@ export default function App() {
     const gstAmount = subtotal * (rates.gstPercent / 100);
     const total = subtotal + gstAmount;
 
+    // Customer version: the margin is hidden inside each line, so the lines add up to the total
+    const r2 = (n: number) => Math.round(n * 100) / 100;
+    const factor = beforeMargin > 0 ? subtotal / beforeMargin : 1;
+    const customerCharges = charges.map((c) => ({ ...c, amount: r2(c.amount * factor) }));
+    const roundingGap = r2(subtotal - customerCharges.reduce((sum, c) => sum + c.amount, 0));
+    if (roundingGap !== 0 && customerCharges.length > 0) {
+      const biggest = customerCharges.reduce((a, b, i, arr) => (b.amount > arr[a].amount ? i : a), 0);
+      customerCharges[biggest] = {
+        ...customerCharges[biggest],
+        amount: r2(customerCharges[biggest].amount + roundingGap),
+      };
+    }
+
     return {
       charges,
+      customerCharges,
       marginOnly,
       appliedMinimum: minPrice > 0 && beforeMargin + marginOnly < minPrice,
       gstPercent: rates.gstPercent,
@@ -233,7 +248,7 @@ export default function App() {
       return;
     }
     setError(null);
-    const { charges, gstAmount, total } = q;
+    const { customerCharges: charges, gstAmount, total } = q;
     setQuote(q);
     setPrice(total);
     const savedId = String(Date.now());
@@ -709,7 +724,7 @@ export default function App() {
               height={form.height}
               volume={volume}
               truckType={form.truckType}
-              charges={quote.charges}
+              charges={quote.customerCharges}
               gstPercent={quote.gstPercent}
               gstAmount={quote.gstAmount}
               totalPrice={price}
