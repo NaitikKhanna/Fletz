@@ -15,8 +15,6 @@ import {
   ClipboardList,
   Receipt,
   Home as HomeIcon,
-  Share2,
-  Check,
   Settings as SettingsIcon,
   ArrowLeftRight,
 } from "lucide-react";
@@ -128,7 +126,6 @@ export default function App() {
   const [error, setError] = useState<string | null>(null);
   const [highlight, setHighlight] = useState(false);
   const [requestPrefill, setRequestPrefill] = useState<RatePrefill>(null);
-  const [sharedTick, setSharedTick] = useState(false);
   const resultRef = useRef<HTMLDivElement>(null);
   const highlightTimer = useRef<number | null>(null);
 
@@ -742,67 +739,6 @@ export default function App() {
       </div>
         </div>
       </div>
-
-      {/* Sticky mobile price bar */}
-      {view === "calc" && price != null && (
-        <div className="sm:hidden fixed bottom-16 inset-x-0 z-20 px-4 pb-[env(safe-area-inset-bottom)]">
-          <div className="flex items-center gap-3 rounded-2xl bg-slate-900 dark:bg-slate-800 text-white px-4 py-3 shadow-lg border border-white/10">
-            <div className="flex-1 min-w-0">
-              <p className="text-[11px] uppercase tracking-wide text-slate-400">Total price</p>
-              <p className="text-lg font-bold truncate">
-                <AnimatedNumber value={price} format={formatCurrency} />
-              </p>
-            </div>
-            <button
-              onClick={async () => {
-                markLastSent();
-                const text = quote
-                  ? buildQuoteText({
-                      companyName: appSettings.companyName,
-                      quoteDate: new Date().toLocaleDateString("en-IN", {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      }),
-                      customerName: form.customerName,
-                      pickup: form.pickup,
-                      drop: form.drop,
-                      distance: form.distance,
-                      length: form.length,
-                      breadth: form.breadth,
-                      height: form.height,
-                      volume: volume ?? 0,
-                      truckType: form.truckType,
-                      charges: quote.charges,
-                      gstPercent: quote.gstPercent,
-                      gstAmount: quote.gstAmount,
-                      totalPrice: price,
-                    })
-                  : "";
-                if (typeof navigator.share === "function") {
-                  try {
-                    await navigator.share({ text });
-                  } catch {
-                    // user cancelled
-                  }
-                } else {
-                  try {
-                    await navigator.clipboard.writeText(text);
-                    setSharedTick(true);
-                    setTimeout(() => setSharedTick(false), 1500);
-                  } catch {
-                    // clipboard unavailable
-                  }
-                }
-              }}
-              className="inline-flex items-center justify-center gap-2 bg-orange-500 text-white font-semibold text-base py-3 px-5 rounded-xl shadow-sm transition hover:bg-orange-600 active:scale-[0.99]"
-            >
-              {sharedTick ? <Check className="w-5 h-5" /> : <Share2 className="w-5 h-5" />}
-              {sharedTick ? "Copied" : "Share"}
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* Bottom tabs (mobile) */}
       <nav className="sm:hidden fixed bottom-0 inset-x-0 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-700 z-10 pb-[env(safe-area-inset-bottom)]">
