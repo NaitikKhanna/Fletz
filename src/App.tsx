@@ -8,25 +8,16 @@ import {
   Ruler,
   Boxes,
   Coins,
-  Tag,
   FileText,
-  Users,
-  Building2,
-  ClipboardList,
-  Receipt,
-  Home as HomeIcon,
+  FolderOpen,
   Settings as SettingsIcon,
   ArrowLeftRight,
 } from "lucide-react";
-import MyRatesPage from "./MyRatesPage";
-import SettingsPage from "./SettingsPage";
-import ProspectsPage from "./ProspectsPage";
-import CustomersPage from "./CustomersPage";
+import SettingsHub from "./SettingsHub";
+import RecordsPage from "./RecordsPage";
+import type { RecordsTab } from "./RecordsPage";
 import { loadCustomers, ensureCustomer } from "./customers";
-import BookingsPage from "./BookingsPage";
-import InvoicesPage from "./InvoicesPage";
 import LaneRatesPage from "./LaneRatesPage";
-import HomePage from "./HomePage";
 import Logo from "./Logo";
 import type { RatePrefill } from "./LaneRatesPage";
 import { findLaneRates, daysAgo } from "./lanes";
@@ -38,7 +29,7 @@ import QuotesPage from "./QuotesPage";
 import { addSavedQuote, updateSavedQuote, loadSavedQuotes } from "./savedQuotes";
 import AnimatedNumber from "./AnimatedNumber";
 
-type View = "home" | "calc" | "customers" | "quotes" | "bookings" | "invoices" | "prospects" | "rates" | "lanes" | "settings";
+type View = "calc" | "lanes" | "quotes" | "records" | "settings";
 
 const EMPTY_FORM = {
   customerName: "",
@@ -71,35 +62,25 @@ function cleanNumber(v: string) {
 const BAR_COLORS = ["#14b8a6", "#f59e0b", "#38bdf8", "#a78bfa", "#fb7185", "#84cc16", "#94a3b8"];
 
 const TABS: { id: View; label: string; icon: typeof Calculator }[] = [
-  { id: "home", label: "Home", icon: HomeIcon },
   { id: "calc", label: "Calculator", icon: Calculator },
-  { id: "customers", label: "Customers", icon: Building2 },
-  { id: "quotes", label: "Saved Quotes", icon: FileText },
-  { id: "bookings", label: "Bookings", icon: ClipboardList },
-  { id: "invoices", label: "Invoices", icon: Receipt },
-  { id: "prospects", label: "Prospects", icon: Users },
-  { id: "rates", label: "My Rates", icon: Tag },
   { id: "lanes", label: "Lane Rates", icon: ArrowLeftRight },
+  { id: "quotes", label: "Saved Quotes", icon: FileText },
+  { id: "records", label: "Records", icon: FolderOpen },
   { id: "settings", label: "Settings", icon: SettingsIcon },
 ];
 
 // Settings lives behind the gear icon in the header, not in the tab bars
 const TAB_BY_ID = Object.fromEntries(TABS.map((t) => [t.id, t])) as Record<View, (typeof TABS)[number]>;
 
-// Desktop sidebar: tabs grouped by what the user is doing
+// Desktop sidebar and mobile bottom bar show the same 4 tabs
 const SIDEBAR_GROUPS: { label: string; ids: View[] }[] = [
-  { label: "Start", ids: ["home"] },
-  { label: "Sales", ids: ["calc", "quotes", "prospects", "customers"] },
-  { label: "Operations", ids: ["bookings", "invoices"] },
-  { label: "Pricing", ids: ["rates", "lanes"] },
+  { label: "Menu", ids: ["calc", "lanes", "quotes", "records"] },
 ];
-
-// Mobile bottom bar: Home shows every feature as tiles, the rest are the daily tabs
-const MOBILE_MAIN: View[] = ["home", "calc", "lanes", "quotes", "bookings", "invoices"];
+const MOBILE_MAIN: View[] = ["calc", "lanes", "quotes", "records"];
 
 export default function App() {
-  // Phones open on the Home tiles, desktop opens on the Calculator
-  const [view, setView] = useState<View>(() => (window.innerWidth < 640 ? "home" : "calc"));
+  const [view, setView] = useState<View>("calc");
+  const [recordsTab, setRecordsTab] = useState<RecordsTab>("bookings");
   const viewBeforeSettings = useRef<View>("calc");
 
   // Gear icon toggles: open Settings, click again to go back to where you were
@@ -376,8 +357,8 @@ export default function App() {
       <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 sticky top-0 z-10">
         <div className="max-w-2xl sm:max-w-none mx-auto px-4 sm:px-6 py-4 flex items-center gap-3">
           <button
-            onClick={() => setView("home")}
-            aria-label="Home"
+            onClick={() => setView("calc")}
+            aria-label="Calculator"
             className="flex flex-1 items-center gap-3 text-left active:opacity-70"
           >
             <Logo size={40} />
@@ -759,21 +740,25 @@ export default function App() {
         </main>
       )}
 
-      {view === "home" && <HomePage onGo={setView} />}
-      {view === "customers" && <CustomersPage />}
-      {view === "rates" && <MyRatesPage onSaved={() => setRates(loadRates())} />}
-      {view === "quotes" && <QuotesPage onGoToBookings={() => setView("bookings")} highlightId={focusQuoteId} />}
-      {view === "bookings" && <BookingsPage />}
-      {view === "invoices" && <InvoicesPage />}
-      {view === "prospects" && <ProspectsPage />}
+      {view === "quotes" && (
+        <QuotesPage
+          onGoToBookings={() => {
+            setRecordsTab("bookings");
+            setView("records");
+          }}
+          highlightId={focusQuoteId}
+        />
+      )}
+      {view === "records" && <RecordsPage tab={recordsTab} onTab={setRecordsTab} />}
       {view === "lanes" && <LaneRatesPage prefill={requestPrefill} />}
       {view === "settings" && (
-        <SettingsPage
+        <SettingsHub
           settings={appSettings}
           onChange={(next) => {
             setAppSettings(next);
             applyTheme(next.theme);
           }}
+          onRatesSaved={() => setRates(loadRates())}
         />
       )}
       </div>
