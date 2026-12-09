@@ -23,8 +23,10 @@ import type { RatePrefill } from "./LaneRatesPage";
 import { findLaneRates, daysAgo } from "./lanes";
 import Toast from "./Toast";
 import QuoteCard, { ChargeLine, buildQuoteText } from "./QuoteCard";
-import { Rates, TRUCK_TYPES, loadRates } from "./rates";
+import { Rates, loadRates, saveRates, DEFAULT_RATES } from "./rates";
 import { AppSettings, loadAppSettings, applyTheme } from "./appSettings";
+import { currencyShort, formatDate, formatMoney, COUNTRY_PRESETS } from "./region";
+import RegionPicker from "./RegionPicker";
 import QuotesPage from "./QuotesPage";
 import { addSavedQuote, updateSavedQuote, loadSavedQuotes } from "./savedQuotes";
 import AnimatedNumber from "./AnimatedNumber";
@@ -43,14 +45,10 @@ const EMPTY_FORM = {
   toll: "",
   loadingUnloading: "",
   waitingCharge: "",
-  truckType: "Mini truck" as TruckTypeFromRates,
+  truckType: "",
 };
 
-type TruckTypeFromRates = Rates["trucks"] extends Record<infer K, unknown> ? K & string : never;
-
-function formatCurrency(n: number) {
-  return "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
-}
+type TruckTypeFromRates = string;
 
 // Keeps only digits and one decimal point (fixes glitchy number inputs)
 function cleanNumber(v: string) {
@@ -94,6 +92,10 @@ export default function App() {
   }
   const [rates, setRates] = useState<Rates>(loadRates);
   const [appSettings, setAppSettings] = useState<AppSettings>(loadAppSettings);
+  const region = appSettings.region;
+  const taxLabel = region.taxLabel || "GST";
+  const fmt = (n: number) => formatMoney(n, region.currency);
+  const unit = region.distanceUnit;
   const [form, setForm] = useState(EMPTY_FORM);
   const [price, setPrice] = useState<number | null>(null);
   const [quote, setQuote] = useState<{
@@ -101,8 +103,9 @@ export default function App() {
     customerCharges: ChargeLine[];
     marginOnly: number;
     appliedMinimum: boolean;
-    gstPercent: number;
-    gstAmount: number;
+    taxLabel: string;
+    taxPercent: number;
+    taxAmount: number;
     total: number;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -117,6 +120,13 @@ export default function App() {
   useEffect(() => {
     applyTheme(appSettings.theme);
   }, [appSettings.theme]);
+
+  // Keep the selected truck type valid when the truck list changes (region switch, edits)
+  useEffect(() => {
+    if (rates.truckTypes.length > 0 && !rates.truckTypes.includes(form.truckType)) {
+      setForm((f) => ({ ...f, truckType: rates.truckTypes[0] }));
+    }
+  }, [rates.truckTypes, form.truckType]);
 
   const volume = useMemo(() => {
     const l = parseFloat(form.length);
@@ -202,8 +212,8 @@ export default function App() {
     if (minPrice > 0 && subtotal < minPrice) {
       subtotal = minPrice;
     }
-    const gstAmount = subtotal * (rates.gstPercent / 100);
-    const total = subtotal + gstAmount;
+    const taxAmount = subtotal * (rates.taxPercent / 100);
+    const total = subtotal + taxAmount;
 
     // Customer version: the margin is hidden inside each line, so the lines add up to the total
     const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -223,8 +233,9 @@ export default function App() {
       customerCharges,
       marginOnly,
       appliedMinimum: minPrice > 0 && beforeMargin + marginOnly < minPrice,
-      gstPercent: rates.gstPercent,
-      gstAmount,
+      taxLabel,
+      taxPercent: rates.taxPercent,
+      taxAmount,
       total,
     };
   }
@@ -238,7 +249,7 @@ export default function App() {
       return;
     }
     setError(null);
-    const { customerCharges: charges, gstAmount, total } = q;
+    const { customerCharges: charges, taxAmount, total } = q;
     setQuote(q);
     setPrice(total);
     const savedId = String(Date.now());
@@ -257,11 +268,7 @@ export default function App() {
       height: form.height,
       text: buildQuoteText({
         companyName: appSettings.companyName,
-        quoteDate: new Date().toLocaleDateString("en-IN", {
-          day: "numeric",
-          month: "short",
-          year: "numeric",
-        }),
+        quoteDate: formatDate(new Date(), region.dateFormat),
         customerName: form.customerName,
         pickup: form.pickup,
         drop: form.drop,
@@ -272,9 +279,13 @@ export default function App() {
         volume,
         truckType: form.truckType,
         charges,
-        gstPercent: rates.gstPercent,
-        gstAmount,
+        taxLabel,
+        taxPercent: rates.taxPercent,
+        taxAmount,
         totalPrice: total,
+        currency: region.currency,
+        distanceUnit: unit,
+        dateFormat: region.dateFormat,
       }),
     });
     ensureCustomer(form.customerName);
@@ -331,6 +342,49 @@ export default function App() {
 
   const brandTitle = "Fletz";
 
+  // First open: one short screen to pick a country before anything else
+  if (region.country === "") {
+    return (
+      <RegionPicker
+        onDone={(country) => {
+          const p = COUNTRY_PRESETS.find((x) => x.country === country);
+          if (!p) return;
+          const next: AppSettings = {
+            ...appSettings,
+            region: {
+              ...region,
+              country,
+              currency: p.currency,
+              distanceUnit: p.distanceUnit,
+              weightUnit: p.weightUnit,
+              taxLabel: p.taxLabel,
+              phoneCode: p.phoneCode,
+              dateFormat: p.dateFormat,
+            },
+          };
+          setAppSettings(next);
+          saveAppSettings(next);
+          // First-time setup: give the region's starting truck list and tax default,
+          // but never overwrite rates the user already saved
+          if (!localStorage.getItem("fletz.rates")) {
+            const trucks: Record<string, { ratePerKm: number; truckRent: number }> = {};
+            for (const t of p.trucks) {
+              trucks[t] =
+                DEFAULT_RATES.trucks[t as keyof typeof DEFAULT_RATES.trucks] ?? { ratePerKm: 0, truckRent: 0 };
+            }
+            saveRates({
+              ...DEFAULT_RATES,
+              truckTypes: p.trucks,
+              trucks,
+              taxPercent: p.taxPercent ?? 0,
+            });
+            setRates(loadRates());
+          }
+        }}
+      />
+    );
+  }
+
   // Saved customer names, suggested while typing the customer name
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const customerNames = useMemo(() => loadCustomers().map((c) => c.name), [view]);
@@ -339,12 +393,14 @@ export default function App() {
     ? [
         ...quote.charges.map((c) => ({ label: c.label, amount: c.amount })),
         ...(rates.marginPercent > 0 ? [{ label: "Margin", amount: quote.marginOnly }] : []),
-        ...(quote.gstPercent > 0 ? [{ label: "GST", amount: quote.gstAmount }] : []),
+        ...(quote.taxPercent > 0
+          ? [{ label: quote.taxLabel, amount: quote.taxAmount }]
+          : []),
       ]
     : [];
   const segTotal = segments.reduce((sum, x) => sum + x.amount, 0);
   const marginIdx = quote ? quote.charges.length : 0;
-  const gstIdx = marginIdx + (rates.marginPercent > 0 ? 1 : 0);
+  const taxIdx = marginIdx + (rates.marginPercent > 0 ? 1 : 0);
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
@@ -478,13 +534,13 @@ export default function App() {
             </div>
 
             {/* Distance */}
-            <Field label="Distance (km)" icon={<Ruler className="w-4 h-4" />}>
+            <Field label={`Distance (${unit})`} icon={<Ruler className="w-4 h-4" />}>
               <input
                 type="text"
                 inputMode="decimal"
                 value={form.distance}
                 onChange={(e) => update("distance", cleanNumber(e.target.value))}
-                placeholder="Distance in kilometers"
+                placeholder={unit === "miles" ? "Distance in miles" : "Distance in kilometers"}
                 enterKeyHint="next"
                 className={inputClass}
               />
@@ -496,7 +552,7 @@ export default function App() {
             {/* Truck type cards */}
             <Field label="Truck type" icon={<Truck className="w-4 h-4" />}>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                {TRUCK_TYPES.map((t) => {
+                {rates.truckTypes.map((t) => {
                   const selected = form.truckType === t;
                   const rate = rates.trucks[t as TruckTypeFromRates]?.ratePerKm ?? 0;
                   return (
@@ -517,7 +573,7 @@ export default function App() {
                       />
                       <div className="text-sm font-semibold">{t}</div>
                       <div className="text-xs text-slate-500 dark:text-slate-400">
-                        {formatCurrency(rate)}/km
+                        {fmt(rate)}/{unit}
                       </div>
                     </button>
                   );
@@ -543,7 +599,7 @@ export default function App() {
                 <div className="flex items-center justify-between gap-2 rounded-lg bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-500/30 px-3 py-2">
                   <div className="text-sm min-w-0">
                     <div className="font-semibold">
-                      {formatCurrency(latestLane.rate)}
+                      {fmt(latestLane.rate)}
                       <span className="font-normal text-slate-500 dark:text-slate-400">
                         {" "}
                         {[latestLane.truckType, latestLane.carrier, daysAgo(latestLane.date)].filter(Boolean).join(" · ")}
@@ -551,7 +607,7 @@ export default function App() {
                     </div>
                     {lowestLane && lowestLane.id !== latestLane.id && (
                       <div className="text-xs text-slate-500 dark:text-slate-400">
-                        Lowest saved: {formatCurrency(lowestLane.rate)}
+                        Lowest saved: {fmt(lowestLane.rate)}
                         {lowestLane.carrier ? ` (${lowestLane.carrier})` : ""}
                       </div>
                     )}
@@ -570,7 +626,7 @@ export default function App() {
                 inputMode="decimal"
                 value={form.carrierRate}
                 onChange={(e) => update("carrierRate", cleanNumber(e.target.value))}
-                placeholder="Carrier's rate for this load (₹)"
+                placeholder={`Carrier's rate for this load (${currencyShort(region.currency)})`}
                 enterKeyHint="next"
                 className={inputClass}
               />
@@ -616,9 +672,9 @@ export default function App() {
                 </span>
               </div>
               <div className="grid sm:grid-cols-3 gap-3">
-                <DimensionInput label="Toll (₹)" value={form.toll} onChange={(v) => update("toll", v)} />
-                <DimensionInput label="Loading & unloading (₹)" value={form.loadingUnloading} onChange={(v) => update("loadingUnloading", v)} />
-                <DimensionInput label="Waiting charge (₹)" value={form.waitingCharge} onChange={(v) => update("waitingCharge", v)} />
+                <DimensionInput label={`Toll (${currencyShort(region.currency)})`} value={form.toll} onChange={(v) => update("toll", v)} />
+                <DimensionInput label={`Loading & unloading (${currencyShort(region.currency)})`} value={form.loadingUnloading} onChange={(v) => update("loadingUnloading", v)} />
+                <DimensionInput label={`Waiting charge (${currencyShort(region.currency)})`} value={form.waitingCharge} onChange={(v) => update("waitingCharge", v)} />
               </div>
             </div>
 
@@ -658,12 +714,12 @@ export default function App() {
             >
               <p className="text-sm text-slate-300">Estimated total price</p>
               <p className="text-4xl font-bold mt-1">
-                <AnimatedNumber value={price} format={formatCurrency} />
+                <AnimatedNumber value={price} format={fmt} />
               </p>
               {quote.appliedMinimum && (
                 <p className="mt-2 text-xs text-orange-300">Minimum price applied</p>
               )}
-              <RouteLine pickup={form.pickup} drop={form.drop} distance={form.distance} />
+              <RouteLine pickup={form.pickup} drop={form.drop} distance={form.distance} unit={unit} />
               <div className="mt-4 flex h-3 w-full overflow-hidden rounded-full bg-white/10">
                 {segments.map((sg, i) => (
                   <div
@@ -682,22 +738,22 @@ export default function App() {
                   <Row
                     key={c.label}
                     label={c.label}
-                    value={formatCurrency(c.amount)}
+                    value={fmt(c.amount)}
                     color={BAR_COLORS[i % BAR_COLORS.length]}
                   />
                 ))}
                 {rates.marginPercent > 0 && (
                   <Row
                     label={`Margin (${rates.marginPercent}%)`}
-                    value={`+ ${formatCurrency(quote.marginOnly)}`}
+                    value={`+ ${fmt(quote.marginOnly)}`}
                     color={BAR_COLORS[marginIdx % BAR_COLORS.length]}
                   />
                 )}
-                {quote.gstPercent > 0 && (
+                {quote.taxPercent > 0 && (
                   <Row
-                    label={`GST (${quote.gstPercent}%)`}
-                    value={`+ ${formatCurrency(quote.gstAmount)}`}
-                    color={BAR_COLORS[gstIdx % BAR_COLORS.length]}
+                    label={`${quote.taxLabel} (${quote.taxPercent}%)`}
+                    value={`+ ${fmt(quote.taxAmount)}`}
+                    color={BAR_COLORS[taxIdx % BAR_COLORS.length]}
                   />
                 )}
                 <Row label="Truck type" value={form.truckType} />
@@ -716,11 +772,7 @@ export default function App() {
             <QuoteCard
               companyName={appSettings.companyName}
               logoDataUrl={appSettings.logoDataUrl}
-              quoteDate={new Date().toLocaleDateString("en-IN", {
-                day: "numeric",
-                month: "short",
-                year: "numeric",
-              })}
+              quoteDate={formatDate(new Date(), region.dateFormat)}
               customerName={form.customerName}
               pickup={form.pickup}
               drop={form.drop}
@@ -731,9 +783,13 @@ export default function App() {
               volume={volume}
               truckType={form.truckType}
               charges={quote.customerCharges}
-              gstPercent={quote.gstPercent}
-              gstAmount={quote.gstAmount}
+              taxLabel={quote.taxLabel}
+              taxPercent={quote.taxPercent}
+              taxAmount={quote.taxAmount}
               totalPrice={price}
+              currency={region.currency}
+              distanceUnit={unit}
+              dateFormat={region.dateFormat}
             />
             </div>
           )}
@@ -867,7 +923,7 @@ function DimensionInput({
   );
 }
 
-function RouteLine({ pickup, drop, distance }: { pickup: string; drop: string; distance: string }) {
+function RouteLine({ pickup, drop, distance, unit }: { pickup: string; drop: string; distance: string; unit: string }) {
   return (
     <div className="mt-5">
       <div className="flex items-center justify-between gap-3 text-xs text-slate-300">
@@ -883,7 +939,7 @@ function RouteLine({ pickup, drop, distance }: { pickup: string; drop: string; d
           style={{ animation: "drive 3s ease-in-out infinite" }}
         />
       </div>
-      <p className="mt-1 text-center text-xs text-slate-400">{distance} km</p>
+      <p className="mt-1 text-center text-xs text-slate-400">{distance} {unit}</p>
     </div>
   );
 }

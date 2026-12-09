@@ -1,22 +1,22 @@
-export type TruckType = "Mini truck" | "14ft" | "17ft" | "20ft" | "Container";
-
-export const TRUCK_TYPES: TruckType[] = ["Mini truck", "14ft", "17ft", "20ft", "Container"];
-
 export type TruckRates = {
   ratePerKm: number;
   truckRent: number;
 };
 
 export type Rates = {
-  trucks: Record<TruckType, TruckRates>;
+  truckTypes: string[];
+  trucks: Record<string, TruckRates>;
   ratePerCubicMeter: number;
   driverCharge: number;
   marginPercent: number;
   minimumPrice: number;
-  gstPercent: number;
+  taxPercent: number;
 };
 
+export const DEFAULT_TRUCK_TYPES = ["Mini truck", "14ft", "17ft", "20ft", "Container"];
+
 export const DEFAULT_RATES: Rates = {
+  truckTypes: DEFAULT_TRUCK_TYPES,
   trucks: {
     "Mini truck": { ratePerKm: 20, truckRent: 2000 },
     "14ft": { ratePerKm: 25, truckRent: 3000 },
@@ -28,7 +28,7 @@ export const DEFAULT_RATES: Rates = {
   driverCharge: 1000,
   marginPercent: 10,
   minimumPrice: 0,
-  gstPercent: 0,
+  taxPercent: 0,
 };
 
 const STORAGE_KEY = "fletz.rates";
@@ -44,18 +44,39 @@ export function loadRates(): Rates {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_RATES;
-    const parsed = JSON.parse(raw) as { trucks?: unknown; ratePerCubicMeter?: unknown; driverCharge?: unknown; marginPercent?: unknown; minimumPrice?: unknown; gstPercent?: unknown };
+    const parsed = JSON.parse(raw) as {
+      truckTypes?: unknown;
+      trucks?: unknown;
+      ratePerCubicMeter?: unknown;
+      driverCharge?: unknown;
+      marginPercent?: unknown;
+      minimumPrice?: unknown;
+      gstPercent?: unknown;
+      taxPercent?: unknown;
+    };
 
     // Old format has no "trucks" object — fall back to defaults entirely.
-    const trucks: Record<TruckType, TruckRates> = { ...DEFAULT_RATES.trucks };
-    if (typeof parsed.trucks === "object" && parsed.trucks !== null) {
-      for (const t of TRUCK_TYPES) {
-        const sanitized = sanitizeTruckRates((parsed.trucks as Record<string, unknown>)[t]);
-        if (sanitized) trucks[t] = sanitized;
-      }
+    const truckTypes: string[] = Array.isArray(parsed.truckTypes)
+      ? parsed.truckTypes.filter((t): t is string => typeof t === "string" && t.trim() !== "")
+      : [];
+    const types = truckTypes.length > 0 ? truckTypes : [...DEFAULT_TRUCK_TYPES];
+
+    const trucks: Record<string, TruckRates> = {};
+    const src = (parsed.trucks ?? {}) as Record<string, unknown>;
+    for (const t of types) {
+      const sanitized = sanitizeTruckRates(src[t]);
+      if (sanitized) trucks[t] = sanitized;
+    }
+    // Fill in any type missing a saved rate with a zeroed row
+    for (const t of types) {
+      if (!trucks[t]) trucks[t] = { ratePerKm: 0, truckRent: 0 };
     }
 
+    const gst = typeof parsed.taxPercent === "number" ? parsed.taxPercent : undefined;
+    const gstLegacy = typeof parsed.gstPercent === "number" ? parsed.gstPercent : undefined;
+
     return {
+      truckTypes: types,
       trucks,
       ratePerCubicMeter:
         typeof parsed.ratePerCubicMeter === "number"
@@ -71,8 +92,7 @@ export function loadRates(): Rates {
         typeof parsed.minimumPrice === "number"
           ? parsed.minimumPrice
           : DEFAULT_RATES.minimumPrice,
-      gstPercent:
-        typeof parsed.gstPercent === "number" ? parsed.gstPercent : DEFAULT_RATES.gstPercent,
+      taxPercent: gst ?? gstLegacy ?? DEFAULT_RATES.taxPercent,
     };
   } catch {
     return DEFAULT_RATES;

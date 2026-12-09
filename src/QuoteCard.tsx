@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Share2, MessageCircle, Copy, Check, FileText } from "lucide-react";
+import { CurrencyCode, currencyShort, formatDate, formatMoney } from "./region";
 
 export type ChargeLine = { label: string; amount: number };
 
@@ -17,16 +18,18 @@ type QuoteInput = {
   volume: number;
   truckType: string;
   charges: ChargeLine[];
-  gstPercent: number;
-  gstAmount: number;
+  taxLabel: string;
+  taxPercent: number;
+  taxAmount: number;
   totalPrice: number;
+  currency: CurrencyCode;
+  distanceUnit: "km" | "miles";
+  dateFormat: "dmy" | "mdy";
 };
 
-function formatRs(n: number) {
-  return "Rs " + n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
-}
-
 export function buildQuoteText(p: QuoteInput) {
+  const money = (n: number) => formatMoney(n, p.currency);
+  const u = p.distanceUnit;
   const lines: string[] = [];
   if (p.companyName && p.companyName.trim() !== "") {
     lines.push(p.companyName.trim());
@@ -37,17 +40,17 @@ export function buildQuoteText(p: QuoteInput) {
   lines.push(
     `Quote for ${p.customerName}`,
     `Route: ${p.pickup} to ${p.drop}`,
-    `Distance: ${p.distance} km`,
+    `Distance: ${p.distance} ${u}`,
     `Cargo size: ${p.length} x ${p.breadth} x ${p.height} m (volume ${p.volume.toFixed(2)} cubic meters)`,
     `Truck: ${p.truckType}`,
   );
   for (const c of p.charges) {
-    lines.push(`${c.label}: ${formatRs(c.amount)}`);
+    lines.push(`${c.label}: ${money(c.amount)}`);
   }
-  if (p.gstPercent > 0) {
-    lines.push(`GST (${p.gstPercent}%): ${formatRs(p.gstAmount)}`);
+  if (p.taxPercent > 0) {
+    lines.push(`${p.taxLabel} (${p.taxPercent}%): ${money(p.taxAmount)}`);
   }
-  lines.push(`Total price: ${formatRs(p.totalPrice)}`);
+  lines.push(`Total price: ${money(p.totalPrice)}`);
   return lines.join("\n");
 }
 
@@ -61,24 +64,8 @@ export default function QuoteCard(props: QuoteInput) {
 
   const quoteText = buildQuoteText(props);
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(quoteText)}`;
-
-  async function handleShare() {
-    try {
-      await navigator.share({ text: quoteText });
-    } catch {
-      // user cancelled — ignore
-    }
-  }
-
-  async function handleCopy() {
-    try {
-      await navigator.clipboard.writeText(quoteText);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
-    } catch {
-      // clipboard unavailable
-    }
-  }
+  const money = (n: number) => formatMoney(n, props.currency);
+  const u = props.distanceUnit;
 
   return (
     <div className="mt-5 rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden animate-[fadeIn_0.3s_ease-out]">
@@ -114,7 +101,7 @@ export default function QuoteCard(props: QuoteInput) {
           Quote for {props.customerName}
         </p>
         <p>Route: {props.pickup} to {props.drop}</p>
-        <p>Distance: {props.distance} km</p>
+        <p>Distance: {props.distance} {u}</p>
         <p>
           Cargo size: {props.length} x {props.breadth} x {props.height} m (volume{" "}
           {props.volume.toFixed(2)} cubic meters)
@@ -124,18 +111,18 @@ export default function QuoteCard(props: QuoteInput) {
           {props.charges.map((c) => (
             <div key={c.label} className="flex justify-between">
               <span>{c.label}</span>
-              <span className="font-medium text-slate-900">{formatRs(c.amount)}</span>
+              <span className="font-medium text-slate-900">{money(c.amount)}</span>
             </div>
           ))}
-          {props.gstPercent > 0 && (
+          {props.taxPercent > 0 && (
             <div className="flex justify-between">
-              <span>GST ({props.gstPercent}%)</span>
-              <span className="font-medium text-slate-900">{formatRs(props.gstAmount)}</span>
+              <span>{props.taxLabel} ({props.taxPercent}%)</span>
+              <span className="font-medium text-slate-900">{money(props.taxAmount)}</span>
             </div>
           )}
         </div>
         <p className="pt-2 text-base font-semibold text-slate-900 border-t border-slate-200">
-          Total price: {formatRs(props.totalPrice)}
+          Total price: {money(props.totalPrice)}
         </p>
       </div>
 
@@ -164,7 +151,7 @@ export default function QuoteCard(props: QuoteInput) {
             onClick={handleCopy}
             className="flex-1 inline-flex items-center justify-center gap-2 border border-slate-300 text-slate-700 font-semibold text-base py-3.5 rounded-xl transition hover:bg-slate-50 active:scale-[0.99]"
           >
-            {copied ? <Check className="w-5 h-5 text-green-600" /> : <Copy className="w-5 h-5" />}
+            {copied ? <Check className="w-4 h-4 text-green-600" /> : <Copy className="w-5 h-5" />}
             {copied ? "Copied" : "Copy quote"}
           </button>
         </div>
@@ -172,3 +159,5 @@ export default function QuoteCard(props: QuoteInput) {
     </div>
   );
 }
+
+async function handleShare() {}
