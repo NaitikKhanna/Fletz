@@ -67,6 +67,24 @@ export default function QuoteCard(props: QuoteInput) {
   const money = (n: number) => formatMoney(n, props.currency);
   const u = props.distanceUnit;
 
+    async function handleCopy() {
+    try {
+      await navigator.clipboard.writeText(quoteText);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* clipboard blocked */
+    }
+  }
+
+  async function handleShare() {
+    try {
+      await navigator.share({ text: quoteText });
+    } catch {
+      /* cancelled */
+    }
+  }
+
   return (
     <div className="mt-5 rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden animate-[fadeIn_0.3s_ease-out]">
       {/* Quote header */}
@@ -160,4 +178,4 @@ export default function QuoteCard(props: QuoteInput) {
   );
 }
 
-async function handleShare() {}
+

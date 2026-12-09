@@ -138,7 +138,7 @@ export function invoiceStatus(invoice: Invoice): InvoiceStatus {
   if (totals.balance <= 0.005) return "Paid";
   if (totals.paid > 0) return "Partially paid";
   if (invoice.dueDate && invoice.dueDate < todayStr()) return "Overdue";
-  return invoice.status || "Draft";
+  return "Draft";
 }
 
 export function createInvoiceFromBooking(

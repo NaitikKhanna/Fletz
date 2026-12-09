@@ -258,9 +258,9 @@ export default function InvoicesPage() {
       setFormError("Add at least one charge with an amount");
       return;
     }
-    const data = {
-      bookingId: form.bookingId || undefined,
-      bookingNumber: bookings.find((b) => b.id === form.bookingId)?.number,
+       const data = {
+      bookingId: form.bookingId,
+      bookingNumber: bookings.find((b) => b.id === form.bookingId)?.number ?? "",
       customerName,
       description: form.description.trim(),
       items,

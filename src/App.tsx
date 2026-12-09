@@ -24,7 +24,7 @@ import { findLaneRates, daysAgo } from "./lanes";
 import Toast from "./Toast";
 import QuoteCard, { ChargeLine, buildQuoteText } from "./QuoteCard";
 import { Rates, loadRates, saveRates, DEFAULT_RATES } from "./rates";
-import { AppSettings, loadAppSettings, applyTheme } from "./appSettings";
+import { AppSettings, loadAppSettings, saveAppSettings, applyTheme } from "./appSettings";
 import { currencyShort, formatDate, formatMoney, COUNTRY_PRESETS } from "./region";
 import RegionPicker from "./RegionPicker";
 import QuotesPage from "./QuotesPage";

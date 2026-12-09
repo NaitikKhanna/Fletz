@@ -1,4 +1,11 @@
-import { RegionSettings } from "./region";
+import type { CurrencyCode, RegionSettings } from "./region";
+import {
+  COUNTRY_PRESETS,
+  currencyShort,
+  formatDate as formatRegionDate,
+  formatMoney,
+} from "./region";
+import { loadRates } from "./rates";
 
 export type AppSettings = {
   theme: "light" | "dark";
@@ -7,7 +14,17 @@ export type AppSettings = {
   region: RegionSettings & { trucks: string[] };
 };
 
-import { COUNTRY_PRESETS, CurrencyCode } from "./region";
+// What loadAppSettings() returns: the saved settings plus flat shortcuts
+// (currency, taxLabel, ...) that the pages use. The shortcuts are never saved.
+export type AppSettingsView = AppSettings & {
+  currency: string;
+  distanceUnit: RegionSettings["distanceUnit"];
+  weightUnit: RegionSettings["weightUnit"];
+  taxLabel: string;
+  taxPercent: number;
+  phoneCountryCode: string;
+  truckTypes: string[];
+};
 
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   theme: "light",
@@ -27,13 +44,27 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
 
 const STORAGE_KEY = "fletz.appSettings";
 
-export function loadAppSettings(): AppSettings {
+function withShortcuts(s: AppSettings): AppSettingsView {
+  const rates = loadRates();
+  return {
+    ...s,
+    currency: currencyShort(s.region.currency),
+    distanceUnit: s.region.distanceUnit,
+    weightUnit: s.region.weightUnit,
+    taxLabel: s.region.taxLabel,
+    taxPercent: rates.taxPercent,
+    phoneCountryCode: s.region.phoneCode,
+    truckTypes: rates.truckTypes,
+  };
+}
+
+export function loadAppSettings(): AppSettingsView {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_APP_SETTINGS;
+    if (!raw) return withShortcuts(DEFAULT_APP_SETTINGS);
     const parsed = JSON.parse(raw) as Partial<AppSettings>;
     const region = (parsed.region ?? {}) as Partial<RegionSettings>;
-    return {
+    return withShortcuts({
       theme: parsed.theme === "dark" ? "dark" : "light",
       companyName: typeof parsed.companyName === "string" ? parsed.companyName : "",
       logoDataUrl: typeof parsed.logoDataUrl === "string" ? parsed.logoDataUrl : null,
@@ -51,14 +82,18 @@ export function loadAppSettings(): AppSettings {
             )
           : [],
       },
-    };
+    });
   } catch {
-    return DEFAULT_APP_SETTINGS;
+    return withShortcuts(DEFAULT_APP_SETTINGS);
   }
 }
 
 export function saveAppSettings(settings: AppSettings) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+  const { theme, companyName, logoDataUrl, region } = settings;
+  localStorage.setItem(
+    STORAGE_KEY,
+    JSON.stringify({ theme, companyName, logoDataUrl, region })
+  );
 }
 
 export function applyTheme(theme: "light" | "dark") {
@@ -68,6 +103,27 @@ export function applyTheme(theme: "light" | "dark") {
 // True until the user picks a country on the first-run screen
 export function isRegionChosen(settings: AppSettings): boolean {
   return settings.region.country !== "";
+}
+
+// ----- Helpers used by the pages -----
+
+export function formatCurrency(n: number) {
+  return formatMoney(n, loadAppSettings().region.currency);
+}
+
+export function formatDate(date: Date | string) {
+  return formatRegionDate(date, loadAppSettings().region.dateFormat);
+}
+
+export function getTruckTypes(): string[] {
+  return loadRates().truckTypes;
+}
+
+export function withCountryCode(phone: string) {
+  const value = phone.trim();
+  if (!value || value.startsWith("+")) return value;
+  const code = loadAppSettings().region.phoneCode;
+  return `${code}${value.replace(/\D/g, "")}`;
 }
 
 export { COUNTRY_PRESETS };
