@@ -7,30 +7,51 @@ import {
   ImagePlus,
   Trash2,
   Check,
+  Globe,
+  Coins,
+  Ruler,
+  Percent,
+  Phone,
+  CalendarDays,
+  Truck,
+  Plus,
+  X,
 } from "lucide-react";
-import { AppSettings, saveAppSettings } from "./appSettings";
+import { AppSettings, saveAppSettings, applyTheme } from "./appSettings";
+import { COUNTRY_PRESETS, CURRENCIES, CurrencyCode, presetFor } from "./region";
 
 type Props = {
   settings: AppSettings;
   onChange: (next: AppSettings) => void;
 };
 
+const input =
+  "w-full rounded-xl border border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 px-3.5 py-3 text-base placeholder:text-slate-400 outline-none transition focus:border-orange-500 focus:ring-2 focus:ring-orange-100";
+
+function Section({
+  icon,
+  title,
+  children,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div>
+      <div className="flex items-center gap-2 mb-2">
+        <span className="text-slate-400">{icon}</span>
+        <span className="text-sm font-medium text-slate-700 dark:text-slate-300">{title}</span>
+      </div>
+      {children}
+    </div>
+  );
+}
+
 export default function SettingsPage({ settings, onChange }: Props) {
   const [justSaved, setJustSaved] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-
-  const usStates = [
-    "Alabama", "Alaska", "Arizona", "Arkansas", "California", "Colorado",
-    "Connecticut", "Delaware", "Florida", "Georgia", "Hawaii", "Idaho",
-    "Illinois", "Indiana", "Iowa", "Kansas", "Kentucky", "Louisiana",
-    "Maine", "Maryland", "Massachusetts", "Michigan", "Minnesota",
-    "Mississippi", "Missouri", "Montana", "Nebraska", "Nevada",
-    "New Hampshire", "New Jersey", "New Mexico", "New York",
-    "North Carolina", "North Dakota", "Ohio", "Oklahoma", "Oregon",
-    "Pennsylvania", "Rhode Island", "South Carolina", "South Dakota",
-    "Tennessee", "Texas", "Utah", "Vermont", "Virginia", "Washington",
-    "West Virginia", "Wisconsin", "Wyoming",
-  ];
+  const [newTruck, setNewTruck] = useState("");
 
   function persist(next: AppSettings) {
     onChange(next);
@@ -40,8 +61,8 @@ export default function SettingsPage({ settings, onChange }: Props) {
   }
 
   function handleLogoFile(file: File | undefined) {
-    if (!file || !file.type.startsWith("image/")) return;
-
+    if (!file) return;
+    if (!file.type.startsWith("image/")) return;
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") {
@@ -51,231 +72,207 @@ export default function SettingsPage({ settings, onChange }: Props) {
     reader.readAsDataURL(file);
   }
 
-  function setRegion(region: AppSettings["region"]) {
-    const regional =
-      region === "UAE"
-        ? {
-            currency: "AED" as const,
-            taxLabel: "VAT" as const,
-            taxPercent: 5,
-            distanceUnit: "km" as const,
-            weightUnit: "kg" as const,
-            phoneCountryCode: "+971",
-            truckTypes: ["Pickup", "3-ton"],
-          }
-        : region === "US"
-          ? {
-              currency: "$" as const,
-              taxLabel: "Sales tax" as const,
-              taxPercent: 0,
-              taxState: "Alabama",
-              distanceUnit: "miles" as const,
-              weightUnit: "lb" as const,
-              phoneCountryCode: "+1",
-              truckTypes: ["Dry van", "Flatbed", "Reefer"],
-            }
-          : {
-              currency: "₹" as const,
-              taxLabel: "GST" as const,
-              taxPercent: 0,
-              distanceUnit: "km" as const,
-              weightUnit: "kg" as const,
-              phoneCountryCode: "+91",
-              truckTypes: ["Mini truck", "14ft", "17ft", "20ft", "Container"],
-            };
+  const region = settings.region;
 
-    persist({ ...settings, region, ...regional });
+  // Picking a country sets currency, units, tax label, phone code and date format at once
+  function setCountry(country: string) {
+    const p = presetFor(country);
+    if (!p) return;
+    persist({
+      ...settings,
+      region: {
+        ...region,
+        country,
+        currency: p.currency,
+        distanceUnit: p.distanceUnit,
+        weightUnit: p.weightUnit,
+        taxLabel: p.taxLabel,
+        phoneCode: p.phoneCode,
+        dateFormat: p.dateFormat,
+      },
+    });
+  }
+
+  function setRegion(patch: Partial<AppSettings["region"]>) {
+    persist({ ...settings, region: { ...region, ...patch } });
+  }
+
+  function addTruck(name: string) {
+    const t = name.trim();
+    if (!t) return;
+    // Region defaults for the new truck's rates live in My price rates; here we only track the list
+    const next = [...new Set([...region.trucks, t])];
+    setRegion({ trucks: next });
+    setNewTruck("");
+  }
+
+  function removeTruck(name: string) {
+    setRegion({ trucks: region.trucks.filter((t) => t !== name) });
   }
 
   return (
     <main className="max-w-2xl mx-auto px-4 py-6 pb-40 sm:pb-32">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-5 sm:p-6 space-y-5">
-        <div className="grid grid-cols-2 gap-3">
-          <label className="text-sm">
-            Region
-            <select
-              className="mt-1 w-full rounded-xl border p-3 dark:bg-slate-800"
-              value={settings.region}
-              onChange={(e) => setRegion(e.target.value as AppSettings["region"])}
-            >
-              <option>India</option>
-              <option>UAE</option>
-              <option>US</option>
-            </select>
-          </label>
+      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-5 sm:p-6 space-y-6">
+        {/* Region */}
+        <Section icon={<Globe className="w-4 h-4" />} title="Where do you operate?">
+          <select
+            className={input}
+            value={region.country}
+            onChange={(e) => setCountry(e.target.value)}
+          >
+            <option value="">Choose a country</option>
+            {COUNTRY_PRESETS.map((p) => (
+              <option key={p.country} value={p.country}>
+                {p.country}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+            Picking a country sets currency, units, tax label, phone code and date format in one go.
+          </p>
+        </Section>
 
-          <label className="text-sm">
-            Currency
-            <select
-              className="mt-1 w-full rounded-xl border p-3 dark:bg-slate-800"
-              value={settings.currency}
-              onChange={(e) =>
-                persist({
-                  ...settings,
-                  currency: e.target.value as AppSettings["currency"],
-                })
-              }
-            >
-              {["₹", "$", "AED", "€", "£"].map((x) => (
-                <option key={x}>{x}</option>
-              ))}
-            </select>
-          </label>
+        {/* Currency */}
+        <Section icon={<Coins className="w-4 h-4" />} title="Currency">
+          <select
+            className={input}
+            value={region.currency}
+            onChange={(e) => setRegion({ currency: e.target.value as CurrencyCode })}
+          >
+            {CURRENCIES.map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.symbol} {c.code} — {c.label}
+              </option>
+            ))}
+          </select>
+        </Section>
 
-          <label className="text-sm">
-            Distance
-            <select
-              className="mt-1 w-full rounded-xl border p-3 dark:bg-slate-800"
-              value={settings.distanceUnit}
-              onChange={(e) =>
-                persist({
-                  ...settings,
-                  distanceUnit: e.target.value as AppSettings["distanceUnit"],
-                })
-              }
-            >
-              <option>km</option>
-              <option>miles</option>
-            </select>
-          </label>
-
-          <label className="text-sm">
-            Weight
-            <select
-              className="mt-1 w-full rounded-xl border p-3 dark:bg-slate-800"
-              value={settings.weightUnit}
-              onChange={(e) =>
-                persist({
-                  ...settings,
-                  weightUnit: e.target.value as AppSettings["weightUnit"],
-                })
-              }
-            >
-              <option>kg</option>
-              <option>lb</option>
-            </select>
-          </label>
-
-          <label className="text-sm">
-            Tax label
-            <select
-              className="mt-1 w-full rounded-xl border p-3 dark:bg-slate-800"
-              value={settings.taxLabel}
-              onChange={(e) =>
-                persist({
-                  ...settings,
-                  taxLabel: e.target.value as AppSettings["taxLabel"],
-                })
-              }
-            >
-              <option>GST</option>
-              <option>VAT</option>
-              <option>Sales tax</option>
-            </select>
-          </label>
-
-          {settings.region === "US" && (
-            <label className="text-sm">
-              US state
+        {/* Units */}
+        <Section icon={<Ruler className="w-4 h-4" />} title="Units">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">Distance</label>
               <select
-                className="mt-1 w-full rounded-xl border p-3 dark:bg-slate-800"
-                value={settings.taxState}
-                onChange={(e) => {
-                  const taxState = e.target.value;
-                  persist({
-                    ...settings,
-                    taxState,
-                    taxPercent: settings.usStateTaxRates[taxState] ?? 0,
-                  });
-                }}
+                className={input}
+                value={region.distanceUnit}
+                onChange={(e) => setRegion({ distanceUnit: e.target.value as "km" | "miles" })}
               >
-                {usStates.map((s) => <option key={s}>{s}</option>)}
+                <option value="km">Kilometers (km)</option>
+                <option value="miles">Miles</option>
               </select>
-            </label>
-          )}
+            </div>
+            <div>
+              <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">Weight</label>
+              <select
+                className={input}
+                value={region.weightUnit}
+                onChange={(e) => setRegion({ weightUnit: e.target.value as "kg" | "lb" })}
+              >
+                <option value="kg">Kilograms (kg)</option>
+                <option value="lb">Pounds (lb)</option>
+              </select>
+            </div>
+          </div>
+        </Section>
 
-          <label className="text-sm">
-            Tax percentage
+        {/* Tax */}
+        <Section icon={<Percent className="w-4 h-4" />} title="Tax label">
+          <input
+            type="text"
+            className={input}
+            value={region.taxLabel}
+            onChange={(e) => setRegion({ taxLabel: e.target.value })}
+            placeholder="GST, VAT or Sales tax"
+          />
+          <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+            Shown on quotes and invoices instead of "GST". Set the percentage in My price rates.
+          </p>
+        </Section>
+
+        {/* Truck types */}
+        <Section icon={<Truck className="w-4 h-4" />} title="Truck types">
+          <div className="flex flex-wrap gap-2 mb-3">
+            {region.trucks.map((t) => (
+              <span
+                key={t}
+                className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-sm font-medium text-slate-700 dark:text-slate-200"
+              >
+                {t}
+                <button
+                  onClick={() => removeTruck(t)}
+                  aria-label={`Remove ${t}`}
+                  className="text-slate-400 hover:text-red-600"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </span>
+            ))}
+            {region.trucks.length === 0 && (
+              <span className="text-sm text-slate-400">No truck types yet</span>
+            )}
+          </div>
+          <div className="flex gap-2">
             <input
-              className="mt-1 w-full rounded-xl border p-3 dark:bg-slate-800"
-              type="number"
-              min="0"
-              step="0.01"
-              value={settings.taxPercent}
-              onChange={(e) => {
-                const taxPercent = Number(e.target.value) || 0;
-                persist({
-                  ...settings,
-                  taxPercent,
-                  ...(settings.region === "US" && settings.taxState
-                    ? {
-                        usStateTaxRates: {
-                          ...settings.usStateTaxRates,
-                          [settings.taxState]: taxPercent,
-                        },
-                      }
-                    : {}),
-                });
+              type="text"
+              className={input}
+              value={newTruck}
+              onChange={(e) => setNewTruck(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  addTruck(newTruck);
+                }
               }}
+              placeholder="Add a truck type"
             />
-          </label>
-
-          <label className="text-sm col-span-2">
-            Truck types (comma separated)
-            <input
-              className="mt-1 w-full rounded-xl border p-3 dark:bg-slate-800"
-              value={settings.truckTypes.join(", ")}
-              onChange={(e) =>
-                persist({
-                  ...settings,
-                  truckTypes: e.target.value
-                    .split(",")
-                    .map((x) => x.trim())
-                    .filter(Boolean),
-                })
-              }
-            />
-          </label>
-
-          <label className="text-sm">
-            Phone country code
-            <input
-              className="mt-1 w-full rounded-xl border p-3 dark:bg-slate-800"
-              value={settings.phoneCountryCode}
-              onChange={(e) =>
-                persist({ ...settings, phoneCountryCode: e.target.value })
-              }
-              placeholder="+1"
-            />
-          </label>
-
-          <label className="text-sm">
-            Date format
-            <select
-              className="mt-1 w-full rounded-xl border p-3 dark:bg-slate-800"
-              value={settings.dateFormat}
-              onChange={(e) =>
-                persist({
-                  ...settings,
-                  dateFormat: e.target.value as AppSettings["dateFormat"],
-                })
-              }
+            <button
+              onClick={() => addTruck(newTruck)}
+              className="shrink-0 inline-flex items-center justify-center w-12 rounded-xl bg-orange-500 text-white hover:bg-orange-600 active:scale-[0.98]"
+              aria-label="Add truck type"
             >
-              <option>DD/MM/YYYY</option>
-              <option>MM/DD/YYYY</option>
-              <option>YYYY-MM-DD</option>
-            </select>
-          </label>
-        </div>
+              <Plus className="w-5 h-5" />
+            </button>
+          </div>
+          <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+            These appear in the Calculator. Set each one's rates in My price rates.
+          </p>
+        </Section>
+
+        {/* Phone code */}
+        <Section icon={<Phone className="w-4 h-4" />} title="Phone code">
+          <input
+            type="text"
+            className={input}
+            value={region.phoneCode}
+            onChange={(e) => setRegion({ phoneCode: e.target.value })}
+            placeholder="+91, +971, +1…"
+          />
+          <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+            Filled in automatically when you add a phone number.
+          </p>
+        </Section>
+
+        {/* Date format */}
+        <Section icon={<CalendarDays className="w-4 h-4" />} title="Date format">
+          <div className="flex gap-2">
+            {(["dmy", "mdy"] as const).map((f) => (
+              <button
+                key={f}
+                onClick={() => setRegion({ dateFormat: f })}
+                className={`flex-1 py-3 rounded-xl border font-medium transition active:scale-[0.99] ${
+                  region.dateFormat === f
+                    ? "border-orange-500 bg-orange-50 dark:bg-orange-500/10 text-orange-600"
+                    : "border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                }`}
+              >
+                {f === "dmy" ? "9 Dec 2026" : "Dec 9, 2026"}
+              </button>
+            ))}
+          </div>
+        </Section>
 
         {/* Appearance */}
-        <div>
-          <div className="flex items-center gap-2 mb-2">
-            <Sun className="w-4 h-4 text-slate-400" />
-            <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
-              Appearance
-            </span>
-          </div>
+        <Section icon={<Sun className="w-4 h-4" />} title="Appearance">
           <div className="flex gap-2">
             <button
               onClick={() => persist({ ...settings, theme: "light" })}
@@ -300,39 +297,21 @@ export default function SettingsPage({ settings, onChange }: Props) {
               Dark
             </button>
           </div>
-        </div>
+        </Section>
 
         {/* Company name */}
-        <div>
-          <div className="flex items-center gap-2 mb-2">
-            <Building2 className="w-4 h-4 text-slate-400" />
-            <label
-              htmlFor="company-name"
-              className="text-sm font-medium text-slate-700 dark:text-slate-300"
-            >
-              Company name
-            </label>
-          </div>
+        <Section icon={<Building2 className="w-4 h-4" />} title="Company name">
           <input
-            id="company-name"
             type="text"
             value={settings.companyName}
-            onChange={(e) =>
-              persist({ ...settings, companyName: e.target.value })
-            }
-            placeholder="Enter your company name "
-            className="w-full rounded-xl border border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 px-3.5 py-3 text-base placeholder:text-slate-400 outline-none transition focus:border-orange-500 focus:ring-2 focus:ring-orange-100"
+            onChange={(e) => persist({ ...settings, companyName: e.target.value })}
+            placeholder="Enter your company name"
+            className={input}
           />
-        </div>
+        </Section>
 
         {/* Company logo */}
-        <div>
-          <div className="flex items-center gap-2 mb-2">
-            <ImagePlus className="w-4 h-4 text-slate-400" />
-            <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
-              Company logo
-            </span>
-          </div>
+        <Section icon={<ImagePlus className="w-4 h-4" />} title="Company logo">
           <div className="flex items-center gap-3">
             {settings.logoDataUrl ? (
               <img
@@ -374,13 +353,10 @@ export default function SettingsPage({ settings, onChange }: Props) {
               e.target.value = "";
             }}
           />
-        </div>
+        </Section>
 
         {/* Saved indicator */}
-        <div
-          className="flex items-center justify-end h-6 text-sm text-green-600"
-          aria-live="polite"
-        >
+        <div className="flex items-center justify-end h-6 text-sm text-green-600" aria-live="polite">
           {justSaved && (
             <span className="inline-flex items-center gap-1.5">
               <Check className="w-4 h-4" />

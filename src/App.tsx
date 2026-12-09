@@ -23,23 +23,15 @@ import type { RatePrefill } from "./LaneRatesPage";
 import { findLaneRates, daysAgo } from "./lanes";
 import Toast from "./Toast";
 import QuoteCard, { ChargeLine, buildQuoteText } from "./QuoteCard";
-import { Rates, loadRates } from "./rates";
-import {
-  AppSettings,
-  loadAppSettings,
-  applyTheme,
-  formatCurrency as appFormatCurrency,
-  formatDate,
-} from "./appSettings";
+import { Rates, loadRates, saveRates, DEFAULT_RATES } from "./rates";
+import { AppSettings, loadAppSettings, applyTheme } from "./appSettings";
+import { currencyShort, formatDate, formatMoney, COUNTRY_PRESETS } from "./region";
+import RegionPicker from "./RegionPicker";
 import QuotesPage from "./QuotesPage";
 import { addSavedQuote, updateSavedQuote, loadSavedQuotes } from "./savedQuotes";
 import AnimatedNumber from "./AnimatedNumber";
 
 type View = "calc" | "lanes" | "quotes" | "records" | "settings";
-
-type TruckTypeFromRates = Rates["trucks"] extends Record<infer K, unknown>
-  ? K & string
-  : never;
 
 const EMPTY_FORM = {
   customerName: "",
@@ -53,10 +45,10 @@ const EMPTY_FORM = {
   toll: "",
   loadingUnloading: "",
   waitingCharge: "",
-  truckType: "Mini truck" as TruckTypeFromRates,
+  truckType: "",
 };
 
-const formatCurrency = appFormatCurrency;
+type TruckTypeFromRates = string;
 
 // Keeps only digits and one decimal point (fixes glitchy number inputs)
 function cleanNumber(v: string) {
@@ -65,15 +57,7 @@ function cleanNumber(v: string) {
   return parts.length > 2 ? parts[0] + "." + parts.slice(1).join("") : cleaned;
 }
 
-const BAR_COLORS = [
-  "#14b8a6",
-  "#f59e0b",
-  "#38bdf8",
-  "#a78bfa",
-  "#fb7185",
-  "#84cc16",
-  "#94a3b8",
-];
+const BAR_COLORS = ["#14b8a6", "#f59e0b", "#38bdf8", "#a78bfa", "#fb7185", "#84cc16", "#94a3b8"];
 
 const TABS: { id: View; label: string; icon: typeof Calculator }[] = [
   { id: "calc", label: "Calculator", icon: Calculator },
@@ -84,10 +68,7 @@ const TABS: { id: View; label: string; icon: typeof Calculator }[] = [
 ];
 
 // Settings lives behind the gear icon in the header, not in the tab bars
-const TAB_BY_ID = Object.fromEntries(TABS.map((t) => [t.id, t])) as Record<
-  View,
-  (typeof TABS)[number]
->;
+const TAB_BY_ID = Object.fromEntries(TABS.map((t) => [t.id, t])) as Record<View, (typeof TABS)[number]>;
 
 // Desktop sidebar and mobile bottom bar show the same 4 tabs
 const SIDEBAR_GROUPS: { label: string; ids: View[] }[] = [
@@ -109,9 +90,12 @@ export default function App() {
       setView("settings");
     }
   }
-
   const [rates, setRates] = useState<Rates>(loadRates);
   const [appSettings, setAppSettings] = useState<AppSettings>(loadAppSettings);
+  const region = appSettings.region;
+  const taxLabel = region.taxLabel || "GST";
+  const fmt = (n: number) => formatMoney(n, region.currency);
+  const unit = region.distanceUnit;
   const [form, setForm] = useState(EMPTY_FORM);
   const [price, setPrice] = useState<number | null>(null);
   const [quote, setQuote] = useState<{
@@ -119,13 +103,13 @@ export default function App() {
     customerCharges: ChargeLine[];
     marginOnly: number;
     appliedMinimum: boolean;
-    gstPercent: number;
-    gstAmount: number;
+    taxLabel: string;
+    taxPercent: number;
+    taxAmount: number;
     total: number;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [highlight, setHighlight] = useState(false);
-
   // Quotes calculated since the user last opened Saved Quotes (shown as a glowing number)
   const [unseenQuotes, setUnseenQuotes] = useState(0);
   const [focusQuoteId, setFocusQuoteId] = useState<string | null>(null);
@@ -134,20 +118,15 @@ export default function App() {
   const highlightTimer = useRef<number | null>(null);
 
   useEffect(() => {
-    if (
-      appSettings.truckTypes.length > 0 &&
-      !appSettings.truckTypes.includes(form.truckType)
-    ) {
-      setForm((current) => ({
-        ...current,
-        truckType: appSettings.truckTypes[0] as TruckTypeFromRates,
-      }));
-    }
-  }, [appSettings.truckTypes, form.truckType]);
-
-  useEffect(() => {
     applyTheme(appSettings.theme);
   }, [appSettings.theme]);
+
+  // Keep the selected truck type valid when the truck list changes (region switch, edits)
+  useEffect(() => {
+    if (rates.truckTypes.length > 0 && !rates.truckTypes.includes(form.truckType)) {
+      setForm((f) => ({ ...f, truckType: rates.truckTypes[0] }));
+    }
+  }, [rates.truckTypes, form.truckType]);
 
   const volume = useMemo(() => {
     const l = parseFloat(form.length);
@@ -172,25 +151,17 @@ export default function App() {
   const laneMatches = useMemo(
     () => findLaneRates(form.pickup, form.drop, form.truckType),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [form.pickup, form.drop, form.truckType, view],
+    [form.pickup, form.drop, form.truckType, view]
   );
   const latestLane = laneMatches[0];
-  const lowestLane =
-    laneMatches.length > 1
-      ? laneMatches.reduce((a, b) => (b.rate < a.rate ? b : a))
-      : null;
+  const lowestLane = laneMatches.length > 1 ? laneMatches.reduce((a, b) => (b.rate < a.rate ? b : a)) : null;
 
   function openRequestRate() {
     const l = parseFloat(form.length);
     const b = parseFloat(form.breadth);
     const h = parseFloat(form.height);
     const cargo = l > 0 && b > 0 && h > 0 ? `${l} x ${b} x ${h} m` : "";
-    setRequestPrefill({
-      from: form.pickup,
-      to: form.drop,
-      truckType: form.truckType,
-      cargo,
-    });
+    setRequestPrefill({ from: form.pickup, to: form.drop, truckType: form.truckType, cargo });
     setView("lanes");
   }
 
@@ -203,24 +174,17 @@ export default function App() {
     volume !== null &&
     volume > 0;
 
-  function update<K extends keyof typeof form>(
-    key: K,
-    value: (typeof form)[K],
-  ) {
+  function update<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((f) => ({ ...f, [key]: value }));
   }
 
   function buildQuote() {
     if (!canCalculate || volume == null) return null;
-
     const distance = parseFloat(form.distance);
     const toll = parseFloat(form.toll) || 0;
     const loading = parseFloat(form.loadingUnloading) || 0;
     const waiting = parseFloat(form.waitingCharge) || 0;
-    const truckRates = rates.trucks[form.truckType] || {
-      ratePerKm: 0,
-      truckRent: 0,
-    };
+    const truckRates = rates.trucks[form.truckType];
 
     const carrierRate = parseFloat(form.carrierRate) || 0;
 
@@ -228,27 +192,16 @@ export default function App() {
       carrierRate > 0
         ? [{ label: "Freight charges", amount: carrierRate }]
         : [
-            {
-              label: `Distance charge (${form.truckType})`,
-              amount: distance * truckRates.ratePerKm,
-            },
-            {
-              label: "Volume charge",
-              amount: volume * rates.ratePerCubicMeter,
-            },
-            {
-              label: `Truck rent (${form.truckType})`,
-              amount: truckRates.truckRent,
-            },
+            { label: `Distance charge (${form.truckType})`, amount: distance * truckRates.ratePerKm },
+            { label: "Volume charge", amount: volume * rates.ratePerCubicMeter },
+            { label: `Truck rent (${form.truckType})`, amount: truckRates.truckRent },
             { label: "Driver charge", amount: rates.driverCharge },
           ];
 
     const charges: ChargeLine[] = [
       ...baseLines,
       ...(toll > 0 ? [{ label: "Toll", amount: toll }] : []),
-      ...(loading > 0
-        ? [{ label: "Loading and unloading", amount: loading }]
-        : []),
+      ...(loading > 0 ? [{ label: "Loading and unloading", amount: loading }] : []),
       ...(waiting > 0 ? [{ label: "Waiting charge", amount: waiting }] : []),
     ];
 
@@ -256,30 +209,19 @@ export default function App() {
     let subtotal = beforeMargin * (1 + rates.marginPercent / 100);
     const minPrice = rates.minimumPrice;
     const marginOnly = subtotal - beforeMargin;
-
     if (minPrice > 0 && subtotal < minPrice) {
       subtotal = minPrice;
     }
-
-    const gstAmount = subtotal * (appSettings.taxPercent / 100);
-    const total = subtotal + gstAmount;
+    const taxAmount = subtotal * (rates.taxPercent / 100);
+    const total = subtotal + taxAmount;
 
     // Customer version: the margin is hidden inside each line, so the lines add up to the total
     const r2 = (n: number) => Math.round(n * 100) / 100;
     const factor = beforeMargin > 0 ? subtotal / beforeMargin : 1;
-    const customerCharges = charges.map((c) => ({
-      ...c,
-      amount: r2(c.amount * factor),
-    }));
-    const roundingGap = r2(
-      subtotal - customerCharges.reduce((sum, c) => sum + c.amount, 0),
-    );
-
+    const customerCharges = charges.map((c) => ({ ...c, amount: r2(c.amount * factor) }));
+    const roundingGap = r2(subtotal - customerCharges.reduce((sum, c) => sum + c.amount, 0));
     if (roundingGap !== 0 && customerCharges.length > 0) {
-      const biggest = customerCharges.reduce(
-        (a, b, i, arr) => (b.amount > arr[a].amount ? i : a),
-        0,
-      );
+      const biggest = customerCharges.reduce((a, b, i, arr) => (b.amount > arr[a].amount ? i : a), 0);
       customerCharges[biggest] = {
         ...customerCharges[biggest],
         amount: r2(customerCharges[biggest].amount + roundingGap),
@@ -291,8 +233,9 @@ export default function App() {
       customerCharges,
       marginOnly,
       appliedMinimum: minPrice > 0 && beforeMargin + marginOnly < minPrice,
-      gstPercent: appSettings.taxPercent,
-      gstAmount,
+      taxLabel,
+      taxPercent: rates.taxPercent,
+      taxAmount,
       total,
     };
   }
@@ -300,21 +243,17 @@ export default function App() {
   // Calculate button: shows the price and saves the quote automatically
   function calculate() {
     const q = buildQuote();
-
     if (!q || volume == null) {
       setError("Please fill all fields");
       setPrice(null);
       return;
     }
-
     setError(null);
-    const { customerCharges: charges, gstAmount, total } = q;
+    const { customerCharges: charges, taxAmount, total } = q;
     setQuote(q);
     setPrice(total);
-
     const savedId = String(Date.now());
     lastSavedId.current = savedId;
-
     addSavedQuote({
       id: savedId,
       date: new Date().toISOString(),
@@ -329,7 +268,7 @@ export default function App() {
       height: form.height,
       text: buildQuoteText({
         companyName: appSettings.companyName,
-        quoteDate: formatDate(new Date()),
+        quoteDate: formatDate(new Date(), region.dateFormat),
         customerName: form.customerName,
         pickup: form.pickup,
         drop: form.drop,
@@ -340,12 +279,15 @@ export default function App() {
         volume,
         truckType: form.truckType,
         charges,
-        gstPercent: appSettings.taxPercent,
-        gstAmount,
+        taxLabel,
+        taxPercent: rates.taxPercent,
+        taxAmount,
         totalPrice: total,
+        currency: region.currency,
+        distanceUnit: unit,
+        dateFormat: region.dateFormat,
       }),
     });
-
     ensureCustomer(form.customerName);
     setUnseenQuotes((n) => n + 1);
     setToast({
@@ -357,15 +299,11 @@ export default function App() {
         setToast(null);
       },
     });
-
     setTimeout(() => {
       resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       setHighlight(true);
       if (highlightTimer.current) window.clearTimeout(highlightTimer.current);
-      highlightTimer.current = window.setTimeout(
-        () => setHighlight(false),
-        2000,
-      );
+      highlightTimer.current = window.setTimeout(() => setHighlight(false), 2000);
     }, 50);
   }
 
@@ -381,7 +319,6 @@ export default function App() {
   function markLastSent() {
     const id = lastSavedId.current;
     if (!id) return;
-
     const q = loadSavedQuotes().find((x) => x.id === id);
     if (q && (q.status ?? "Draft") === "Draft") {
       updateSavedQuote(id, { status: "Sent" });
@@ -405,28 +342,65 @@ export default function App() {
 
   const brandTitle = "Fletz";
 
+  // First open: one short screen to pick a country before anything else
+  if (region.country === "") {
+    return (
+      <RegionPicker
+        onDone={(country) => {
+          const p = COUNTRY_PRESETS.find((x) => x.country === country);
+          if (!p) return;
+          const next: AppSettings = {
+            ...appSettings,
+            region: {
+              ...region,
+              country,
+              currency: p.currency,
+              distanceUnit: p.distanceUnit,
+              weightUnit: p.weightUnit,
+              taxLabel: p.taxLabel,
+              phoneCode: p.phoneCode,
+              dateFormat: p.dateFormat,
+            },
+          };
+          setAppSettings(next);
+          saveAppSettings(next);
+          // First-time setup: give the region's starting truck list and tax default,
+          // but never overwrite rates the user already saved
+          if (!localStorage.getItem("fletz.rates")) {
+            const trucks: Record<string, { ratePerKm: number; truckRent: number }> = {};
+            for (const t of p.trucks) {
+              trucks[t] =
+                DEFAULT_RATES.trucks[t as keyof typeof DEFAULT_RATES.trucks] ?? { ratePerKm: 0, truckRent: 0 };
+            }
+            saveRates({
+              ...DEFAULT_RATES,
+              truckTypes: p.trucks,
+              trucks,
+              taxPercent: p.taxPercent ?? 0,
+            });
+            setRates(loadRates());
+          }
+        }}
+      />
+    );
+  }
+
   // Saved customer names, suggested while typing the customer name
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const customerNames = useMemo(
-    () => loadCustomers().map((c) => c.name),
-    [view],
-  );
+  const customerNames = useMemo(() => loadCustomers().map((c) => c.name), [view]);
 
   const segments = quote
     ? [
         ...quote.charges.map((c) => ({ label: c.label, amount: c.amount })),
-        ...(rates.marginPercent > 0
-          ? [{ label: "Margin", amount: quote.marginOnly }]
-          : []),
-        ...(quote.gstPercent > 0
-          ? [{ label: appSettings.taxLabel, amount: quote.gstAmount }]
+        ...(rates.marginPercent > 0 ? [{ label: "Margin", amount: quote.marginOnly }] : []),
+        ...(quote.taxPercent > 0
+          ? [{ label: quote.taxLabel, amount: quote.taxAmount }]
           : []),
       ]
     : [];
-
   const segTotal = segments.reduce((sum, x) => sum + x.amount, 0);
   const marginIdx = quote ? quote.charges.length : 0;
-  const gstIdx = marginIdx + (rates.marginPercent > 0 ? 1 : 0);
+  const taxIdx = marginIdx + (rates.marginPercent > 0 ? 1 : 0);
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
@@ -435,7 +409,6 @@ export default function App() {
         input[list]::-webkit-calendar-picker-indicator { display: none !important; opacity: 0 !important; }
         input[list]::-webkit-list-button { display: none !important; }
       `}</style>
-
       {/* Header */}
       <header className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-700 sticky top-0 z-10">
         <div className="max-w-2xl sm:max-w-none mx-auto px-4 sm:px-6 py-4 flex items-center gap-3">
@@ -465,6 +438,7 @@ export default function App() {
             <SettingsIcon className="w-5 h-5" />
           </button>
         </div>
+
       </header>
 
       <div className="sm:flex">
@@ -479,7 +453,6 @@ export default function App() {
                 const t = TAB_BY_ID[id];
                 const Icon = t.icon;
                 const active = view === id;
-
                 return (
                   <button
                     key={id}
@@ -492,9 +465,7 @@ export default function App() {
                   >
                     <Icon className="w-[18px] h-[18px]" />
                     {t.label}
-                    {id === "quotes" && (
-                      <NavBadge count={unseenQuotes} className="ml-auto" />
-                    )}
+                    {id === "quotes" && <NavBadge count={unseenQuotes} className="ml-auto" />}
                   </button>
                 );
               })}
@@ -503,432 +474,350 @@ export default function App() {
         </aside>
 
         <div className="flex-1 min-w-0">
-          <div key={view} className="animate-[fadeIn_0.3s_ease-out]">
-            {view === "calc" && (
-              <main className="max-w-2xl mx-auto px-4 py-6 pb-40 sm:pb-32">
-                <div
-                  className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-5 sm:p-6 space-y-5"
-                  onKeyDown={(e) => {
-                    // Enter moves to the next box; on the last box it calculates
-                    if (e.key !== "Enter") return;
-                    const el = e.target as HTMLElement;
-                    if (el.tagName !== "INPUT") return;
-                    e.preventDefault();
-                    const inputs = Array.from(
-                      e.currentTarget.querySelectorAll<HTMLInputElement>(
-                        "input",
-                      ),
-                    );
-                    const i = inputs.indexOf(el as HTMLInputElement);
-                    if (i >= 0 && i < inputs.length - 1) inputs[i + 1].focus();
-                    else calculate();
-                  }}
+      <div key={view} className="animate-[fadeIn_0.3s_ease-out]">
+      {view === "calc" && (
+        <main className="max-w-2xl mx-auto px-4 py-6 pb-40 sm:pb-32">
+          <div
+            className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-5 sm:p-6 space-y-5"
+            onKeyDown={(e) => {
+              // Enter moves to the next box; on the last box it calculates
+              if (e.key !== "Enter") return;
+              const el = e.target as HTMLElement;
+              if (el.tagName !== "INPUT") return;
+              e.preventDefault();
+              const inputs = Array.from(e.currentTarget.querySelectorAll<HTMLInputElement>("input"));
+              const i = inputs.indexOf(el as HTMLInputElement);
+              if (i >= 0 && i < inputs.length - 1) inputs[i + 1].focus();
+              else calculate();
+            }}
+          >
+            {/* Customer name */}
+            <Field label="Customer name" icon={<User className="w-4 h-4" />}>
+              <input
+                type="text"
+                value={form.customerName}
+                onChange={(e) => update("customerName", e.target.value)}
+                placeholder="Enter name"
+                list="fletz-customers"
+                enterKeyHint="next"
+                className={inputClass}
+              />
+              <datalist id="fletz-customers">
+                {customerNames.map((n) => (
+                  <option key={n} value={n} />
+                ))}
+              </datalist>
+            </Field>
+
+            {/* Pickup & Drop */}
+            <div className="grid sm:grid-cols-2 gap-4">
+              <Field label="Pickup location" icon={<MapPin className="w-4 h-4" />}>
+                <input
+                  type="text"
+                  value={form.pickup}
+                  onChange={(e) => update("pickup", e.target.value)}
+                  placeholder="Enter location"
+                  enterKeyHint="next"
+                className={inputClass}
+                />
+              </Field>
+              <Field label="Drop location" icon={<MapPin className="w-4 h-4" />}>
+                <input
+                  type="text"
+                  value={form.drop}
+                  onChange={(e) => update("drop", e.target.value)}
+                  placeholder="Enter location"
+                  enterKeyHint="next"
+                className={inputClass}
+                />
+              </Field>
+            </div>
+
+            {/* Distance */}
+            <Field label={`Distance (${unit})`} icon={<Ruler className="w-4 h-4" />}>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={form.distance}
+                onChange={(e) => update("distance", cleanNumber(e.target.value))}
+                placeholder={unit === "miles" ? "Distance in miles" : "Distance in kilometers"}
+                enterKeyHint="next"
+                className={inputClass}
+              />
+              {form.distance !== "" && Number(form.distance) <= 0 && (
+                <p className="mt-1 text-sm text-red-600">Enter a valid distance</p>
+              )}
+            </Field>
+
+            {/* Truck type cards */}
+            <Field label="Truck type" icon={<Truck className="w-4 h-4" />}>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                {rates.truckTypes.map((t) => {
+                  const selected = form.truckType === t;
+                  const rate = rates.trucks[t as TruckTypeFromRates]?.ratePerKm ?? 0;
+                  return (
+                    <button
+                      key={t}
+                      type="button"
+                      onClick={() => update("truckType", t as TruckTypeFromRates)}
+                      className={`rounded-xl border-2 px-3 py-3 text-left transition active:scale-[0.97] ${
+                        selected
+                          ? "border-orange-500 bg-orange-50 dark:bg-orange-500/10 shadow-sm"
+                          : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-500"
+                      }`}
+                    >
+                      <Truck
+                        className={`w-6 h-6 mb-1 transition ${
+                          selected ? "text-orange-500" : "text-slate-400"
+                        }`}
+                      />
+                      <div className="text-sm font-semibold">{t}</div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400">
+                        {fmt(rate)}/{unit}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </Field>
+
+            {/* Carrier rate (optional) */}
+            <div className="rounded-xl border border-sky-200 dark:border-sky-500/30 bg-sky-50 dark:bg-sky-500/10 p-3 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-medium text-sky-800 dark:text-sky-300">
+                  Carrier rate (optional)
+                </span>
+                <button
+                  type="button"
+                  onClick={openRequestRate}
+                  className="text-sm font-semibold text-sky-700 dark:text-sky-300 underline underline-offset-2"
                 >
-                  {/* Customer name */}
-                  <Field label="Customer name" icon={<User className="w-4 h-4" />}>
-                    <input
-                      type="text"
-                      value={form.customerName}
-                      onChange={(e) => update("customerName", e.target.value)}
-                      placeholder="Enter name"
-                      list="fletz-customers"
-                      enterKeyHint="next"
-                      className={inputClass}
-                    />
-                    <datalist id="fletz-customers">
-                      {customerNames.map((n) => (
-                        <option key={n} value={n} />
-                      ))}
-                    </datalist>
-                  </Field>
-
-                  {/* Pickup & Drop */}
-                  <div className="grid sm:grid-cols-2 gap-4">
-                    <Field
-                      label="Pickup location"
-                      icon={<MapPin className="w-4 h-4" />}
-                    >
-                      <input
-                        type="text"
-                        value={form.pickup}
-                        onChange={(e) => update("pickup", e.target.value)}
-                        placeholder="Enter location"
-                        enterKeyHint="next"
-                        className={inputClass}
-                      />
-                    </Field>
-                    <Field
-                      label="Drop location"
-                      icon={<MapPin className="w-4 h-4" />}
-                    >
-                      <input
-                        type="text"
-                        value={form.drop}
-                        onChange={(e) => update("drop", e.target.value)}
-                        placeholder="Enter location"
-                        enterKeyHint="next"
-                        className={inputClass}
-                      />
-                    </Field>
-                  </div>
-
-                  {/* Distance */}
-                  <Field
-                    label={`Distance (${appSettings.distanceUnit})`}
-                    icon={<Ruler className="w-4 h-4" />}
-                  >
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={form.distance}
-                      onChange={(e) =>
-                        update("distance", cleanNumber(e.target.value))
-                      }
-                      placeholder={`Distance in ${appSettings.distanceUnit}`}
-                      enterKeyHint="next"
-                      className={inputClass}
-                    />
-                    {form.distance !== "" && Number(form.distance) <= 0 && (
-                      <p className="mt-1 text-sm text-red-600">
-                        Enter a valid distance
-                      </p>
-                    )}
-                  </Field>
-
-                  {/* Truck type cards */}
-                  <Field label="Truck type" icon={<Truck className="w-4 h-4" />}>
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                      {appSettings.truckTypes.map((t) => {
-                        const selected = form.truckType === t;
-                        const rate =
-                          rates.trucks[t as TruckTypeFromRates]?.ratePerKm ?? 0;
-
-                        return (
-                          <button
-                            key={t}
-                            type="button"
-                            onClick={() =>
-                              update("truckType", t as TruckTypeFromRates)
-                            }
-                            className={`rounded-xl border-2 px-3 py-3 text-left transition active:scale-[0.97] ${
-                              selected
-                                ? "border-orange-500 bg-orange-50 dark:bg-orange-500/10 shadow-sm"
-                                : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-500"
-                            }`}
-                          >
-                            <Truck
-                              className={`w-6 h-6 mb-1 transition ${
-                                selected
-                                  ? "text-orange-500"
-                                  : "text-slate-400"
-                              }`}
-                            />
-                            <div className="text-sm font-semibold">{t}</div>
-                            <div className="text-xs text-slate-500 dark:text-slate-400">
-                              {formatCurrency(rate)}/
-                              {appSettings.distanceUnit === "miles"
-                                ? "mile"
-                                : "km"}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </Field>
-
-                  {/* Carrier rate (optional) */}
-                  <div className="rounded-xl border border-sky-200 dark:border-sky-500/30 bg-sky-50 dark:bg-sky-500/10 p-3 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-medium text-sky-800 dark:text-sky-300">
-                        Carrier rate (optional)
+                  Request rate
+                </button>
+              </div>
+              {latestLane && (
+                <div className="flex items-center justify-between gap-2 rounded-lg bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-500/30 px-3 py-2">
+                  <div className="text-sm min-w-0">
+                    <div className="font-semibold">
+                      {fmt(latestLane.rate)}
+                      <span className="font-normal text-slate-500 dark:text-slate-400">
+                        {" "}
+                        {[latestLane.truckType, latestLane.carrier, daysAgo(latestLane.date)].filter(Boolean).join(" · ")}
                       </span>
-                      <button
-                        type="button"
-                        onClick={openRequestRate}
-                        className="text-sm font-semibold text-sky-700 dark:text-sky-300 underline underline-offset-2"
-                      >
-                        Request rate
-                      </button>
                     </div>
-                    {latestLane && (
-                      <div className="flex items-center justify-between gap-2 rounded-lg bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-500/30 px-3 py-2">
-                        <div className="text-sm min-w-0">
-                          <div className="font-semibold">
-                            {formatCurrency(latestLane.rate)}
-                            <span className="font-normal text-slate-500 dark:text-slate-400">
-                              {" "}
-                              {[
-                                latestLane.truckType,
-                                latestLane.carrier,
-                                daysAgo(latestLane.date),
-                              ]
-                                .filter(Boolean)
-                                .join(" · ")}
-                            </span>
-                          </div>
-                          {lowestLane &&
-                            lowestLane.id !== latestLane.id && (
-                              <div className="text-xs text-slate-500 dark:text-slate-400">
-                                Lowest saved: {formatCurrency(lowestLane.rate)}
-                                {lowestLane.carrier
-                                  ? ` (${lowestLane.carrier})`
-                                  : ""}
-                              </div>
-                            )}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            update("carrierRate", String(latestLane.rate))
-                          }
-                          className="shrink-0 rounded-lg bg-sky-600 px-3 py-1.5 text-sm font-semibold text-white active:scale-[0.97]"
-                        >
-                          Use
-                        </button>
+                    {lowestLane && lowestLane.id !== latestLane.id && (
+                      <div className="text-xs text-slate-500 dark:text-slate-400">
+                        Lowest saved: {fmt(lowestLane.rate)}
+                        {lowestLane.carrier ? ` (${lowestLane.carrier})` : ""}
                       </div>
                     )}
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      value={form.carrierRate}
-                      onChange={(e) =>
-                        update("carrierRate", cleanNumber(e.target.value))
-                      }
-                      placeholder={`Carrier's rate for this load (${appSettings.currency})`}
-                      enterKeyHint="next"
-                      className={inputClass}
-                    />
-                    {parseFloat(form.carrierRate) > 0 && (
-                      <p className="text-xs text-slate-600 dark:text-slate-400">
-                        The quote will show this as one freight charge. Margin,
-                        extras and tax are added on top.
-                      </p>
-                    )}
                   </div>
-
-                  {/* Cargo dimensions */}
-                  <div>
-                    <div className="flex items-center gap-2 mb-2">
-                      <Boxes className="w-4 h-4 text-slate-400" />
-                      <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
-                        Cargo dimensions (meters)
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-3 gap-3">
-                      <DimensionInput
-                        label="Length"
-                        value={form.length}
-                        onChange={(v) => update("length", v)}
-                      />
-                      <DimensionInput
-                        label="Breadth"
-                        value={form.breadth}
-                        onChange={(v) => update("breadth", v)}
-                      />
-                      <DimensionInput
-                        label="Height"
-                        value={form.height}
-                        onChange={(v) => update("height", v)}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Volume display */}
-                  <div className="rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-4 py-3 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Package className="w-5 h-5 text-slate-500 dark:text-slate-400" />
-                      <span className="text-sm text-slate-600 dark:text-slate-300">
-                        Volume
-                      </span>
-                    </div>
-                    <span className="font-semibold text-slate-900 dark:text-slate-100">
-                      {volume != null && volume > 0
-                        ? `${volume.toFixed(2)} m³`
-                        : "—"}
-                    </span>
-                  </div>
-
-                  {/* Extra charges */}
-                  <div>
-                    <div className="flex items-center gap-2 mb-2">
-                      <Coins className="w-4 h-4 text-slate-400" />
-                      <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
-                        Extra charges (optional)
-                      </span>
-                    </div>
-                    <div className="grid sm:grid-cols-3 gap-3">
-                      <DimensionInput
-                        label={`Toll (${appSettings.currency})`}
-                        value={form.toll}
-                        onChange={(v) => update("toll", v)}
-                      />
-                      <DimensionInput
-                        label={`Loading & unloading (${appSettings.currency})`}
-                        value={form.loadingUnloading}
-                        onChange={(v) => update("loadingUnloading", v)}
-                      />
-                      <DimensionInput
-                        label={`Waiting charge (${appSettings.currency})`}
-                        value={form.waitingCharge}
-                        onChange={(v) => update("waitingCharge", v)}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Error message */}
-                  {error && (
-                    <div className="flex items-center gap-2 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 px-4 py-3 text-sm text-red-700 dark:text-red-400">
-                      <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
-                      {error}
-                    </div>
-                  )}
-
-                  {/* Buttons */}
-                  <div className="flex gap-3 pt-1">
-                    <button
-                      onClick={calculate}
-                      className="flex-1 inline-flex items-center justify-center gap-2 bg-orange-500 text-white font-semibold text-lg py-4 rounded-xl shadow-sm transition duration-200 hover:bg-orange-600 hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 active:scale-[0.98]"
-                    >
-                      <Calculator className="w-5 h-5" />
-                      Calculate price
-                    </button>
-                    <button
-                      onClick={reset}
-                      className="px-5 py-4 rounded-xl border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 font-medium transition hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-[0.99]"
-                    >
-                      Reset
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => update("carrierRate", String(latestLane.rate))}
+                    className="shrink-0 rounded-lg bg-sky-600 px-3 py-1.5 text-sm font-semibold text-white active:scale-[0.97]"
+                  >
+                    Use
+                  </button>
                 </div>
-
-                {/* Price breakdown */}
-                {price != null && quote != null && (
-                  <div
-                    ref={resultRef}
-                    className={`mt-5 rounded-2xl bg-gradient-to-br from-slate-900 to-slate-800 text-white p-6 shadow-md animate-[fadeIn_0.3s_ease-out] transition-all duration-500 scroll-mt-24 ${
-                      highlight
-                        ? "ring-4 ring-orange-400 ring-offset-2 ring-offset-slate-50 dark:ring-offset-slate-950"
-                        : ""
-                    }`}
-                  >
-                    <p className="text-sm text-slate-300">Estimated total price</p>
-                    <p className="text-4xl font-bold mt-1">
-                      <AnimatedNumber value={price} format={formatCurrency} />
-                    </p>
-                    {quote.appliedMinimum && (
-                      <p className="mt-2 text-xs text-orange-300">
-                        Minimum price applied
-                      </p>
-                    )}
-                    <RouteLine
-                      pickup={form.pickup}
-                      drop={form.drop}
-                      distance={form.distance}
-                    />
-                    <div className="mt-4 flex h-3 w-full overflow-hidden rounded-full bg-white/10">
-                      {segments.map((sg, i) => (
-                        <div
-                          key={sg.label}
-                          title={sg.label}
-                          className="h-full transition-all duration-700"
-                          style={{
-                            width: `${segTotal > 0 ? (sg.amount / segTotal) * 100 : 0}%`,
-                            backgroundColor: BAR_COLORS[i % BAR_COLORS.length],
-                          }}
-                        />
-                      ))}
-                    </div>
-                    <div className="mt-4 pt-4 border-t border-white/10 space-y-2 text-sm">
-                      {quote.charges.map((c, i) => (
-                        <Row
-                          key={c.label}
-                          label={c.label}
-                          value={formatCurrency(c.amount)}
-                          color={BAR_COLORS[i % BAR_COLORS.length]}
-                        />
-                      ))}
-                      {rates.marginPercent > 0 && (
-                        <Row
-                          label={`Margin (${rates.marginPercent}%)`}
-                          value={`+ ${formatCurrency(quote.marginOnly)}`}
-                          color={BAR_COLORS[marginIdx % BAR_COLORS.length]}
-                        />
-                      )}
-                      {quote.gstPercent > 0 && (
-                        <Row
-                          label={`${appSettings.taxLabel} (${quote.gstPercent}%)`}
-                          value={`+ ${formatCurrency(quote.gstAmount)}`}
-                          color={BAR_COLORS[gstIdx % BAR_COLORS.length]}
-                        />
-                      )}
-                      <Row label="Truck type" value={form.truckType} />
-                    </div>
-                  </div>
-                )}
-
-                {/* Quote card with share actions */}
-                {price != null && quote != null && volume != null && (
-                  <div
-                    onClickCapture={(e) => {
-                      const el = (e.target as HTMLElement).closest("button, a");
-                      if (el && /whatsapp|share/i.test(el.textContent || "")) {
-                        markLastSent();
-                      }
-                    }}
-                  >
-                    <QuoteCard
-                      companyName={appSettings.companyName}
-                      logoDataUrl={appSettings.logoDataUrl}
-                      quoteDate={formatDate(new Date())}
-                      customerName={form.customerName}
-                      pickup={form.pickup}
-                      drop={form.drop}
-                      distance={form.distance}
-                      length={form.length}
-                      breadth={form.breadth}
-                      height={form.height}
-                      volume={volume}
-                      truckType={form.truckType}
-                      charges={quote.customerCharges}
-                      gstPercent={quote.gstPercent}
-                      gstAmount={quote.gstAmount}
-                      taxLabel={appSettings.taxLabel}
-                      currency={appSettings.currency}
-                      distanceUnit={appSettings.distanceUnit}
-                      weightUnit={appSettings.weightUnit}
-                      totalPrice={price}
-                    />
-                  </div>
-                )}
-              </main>
-            )}
-
-            {view === "quotes" && (
-              <QuotesPage
-                onGoToBookings={() => {
-                  setRecordsTab("bookings");
-                  setView("records");
-                }}
-                highlightId={focusQuoteId}
+              )}
+              <input
+                type="text"
+                inputMode="decimal"
+                value={form.carrierRate}
+                onChange={(e) => update("carrierRate", cleanNumber(e.target.value))}
+                placeholder={`Carrier's rate for this load (${currencyShort(region.currency)})`}
+                enterKeyHint="next"
+                className={inputClass}
               />
+              {parseFloat(form.carrierRate) > 0 && (
+                <p className="text-xs text-slate-600 dark:text-slate-400">
+                  The quote will show this as one freight charge. Margin, extras and tax are added on top.
+                </p>
+              )}
+            </div>
+
+            {/* Cargo dimensions */}
+            <div>
+              <div className="flex items-center gap-2 mb-2">
+                <Boxes className="w-4 h-4 text-slate-400" />
+                <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                  Cargo dimensions (meters)
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <DimensionInput label="Length" value={form.length} onChange={(v) => update("length", v)} />
+                <DimensionInput label="Breadth" value={form.breadth} onChange={(v) => update("breadth", v)} />
+                <DimensionInput label="Height" value={form.height} onChange={(v) => update("height", v)} />
+              </div>
+            </div>
+
+            {/* Volume display */}
+            <div className="rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-4 py-3 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Package className="w-5 h-5 text-slate-500 dark:text-slate-400" />
+                <span className="text-sm text-slate-600 dark:text-slate-300">Volume</span>
+              </div>
+              <span className="font-semibold text-slate-900 dark:text-slate-100">
+                {volume != null && volume > 0 ? `${volume.toFixed(2)} m³` : "—"}
+              </span>
+            </div>
+
+            {/* Extra charges */}
+            <div>
+              <div className="flex items-center gap-2 mb-2">
+                <Coins className="w-4 h-4 text-slate-400" />
+                <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                  Extra charges (optional)
+                </span>
+              </div>
+              <div className="grid sm:grid-cols-3 gap-3">
+                <DimensionInput label={`Toll (${currencyShort(region.currency)})`} value={form.toll} onChange={(v) => update("toll", v)} />
+                <DimensionInput label={`Loading & unloading (${currencyShort(region.currency)})`} value={form.loadingUnloading} onChange={(v) => update("loadingUnloading", v)} />
+                <DimensionInput label={`Waiting charge (${currencyShort(region.currency)})`} value={form.waitingCharge} onChange={(v) => update("waitingCharge", v)} />
+              </div>
+            </div>
+
+            {/* Error message */}
+            {error && (
+              <div className="flex items-center gap-2 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 px-4 py-3 text-sm text-red-700 dark:text-red-400">
+                <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+                {error}
+              </div>
             )}
-            {view === "records" && (
-              <RecordsPage tab={recordsTab} onTab={setRecordsTab} />
-            )}
-            {view === "lanes" && (
-              <LaneRatesPage prefill={requestPrefill} />
-            )}
-            {view === "settings" && (
-              <SettingsHub
-                settings={appSettings}
-                onChange={(next) => {
-                  setAppSettings(next);
-                  applyTheme(next.theme);
-                }}
-                onRatesSaved={() => setRates(loadRates())}
-              />
-            )}
+
+            {/* Buttons */}
+            <div className="flex gap-3 pt-1">
+              <button
+                onClick={calculate}
+                className="flex-1 inline-flex items-center justify-center gap-2 bg-orange-500 text-white font-semibold text-lg py-4 rounded-xl shadow-sm transition duration-200 hover:bg-orange-600 hover:-translate-y-0.5 hover:shadow-md active:translate-y-0 active:scale-[0.98]"
+              >
+                <Calculator className="w-5 h-5" />
+                Calculate price
+              </button>
+              <button
+                onClick={reset}
+                className="px-5 py-4 rounded-xl border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 font-medium transition hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-[0.99]"
+              >
+                Reset
+              </button>
+            </div>
           </div>
+
+          {/* Price breakdown */}
+          {price != null && quote != null && (
+            <div
+              ref={resultRef}
+              className={`mt-5 rounded-2xl bg-gradient-to-br from-slate-900 to-slate-800 text-white p-6 shadow-md animate-[fadeIn_0.3s_ease-out] transition-all duration-500 scroll-mt-24 ${
+                highlight ? "ring-4 ring-orange-400 ring-offset-2 ring-offset-slate-50 dark:ring-offset-slate-950" : ""
+              }`}
+            >
+              <p className="text-sm text-slate-300">Estimated total price</p>
+              <p className="text-4xl font-bold mt-1">
+                <AnimatedNumber value={price} format={fmt} />
+              </p>
+              {quote.appliedMinimum && (
+                <p className="mt-2 text-xs text-orange-300">Minimum price applied</p>
+              )}
+              <RouteLine pickup={form.pickup} drop={form.drop} distance={form.distance} unit={unit} />
+              <div className="mt-4 flex h-3 w-full overflow-hidden rounded-full bg-white/10">
+                {segments.map((sg, i) => (
+                  <div
+                    key={sg.label}
+                    title={sg.label}
+                    className="h-full transition-all duration-700"
+                    style={{
+                      width: `${segTotal > 0 ? (sg.amount / segTotal) * 100 : 0}%`,
+                      backgroundColor: BAR_COLORS[i % BAR_COLORS.length],
+                    }}
+                  />
+                ))}
+              </div>
+              <div className="mt-4 pt-4 border-t border-white/10 space-y-2 text-sm">
+                {quote.charges.map((c, i) => (
+                  <Row
+                    key={c.label}
+                    label={c.label}
+                    value={fmt(c.amount)}
+                    color={BAR_COLORS[i % BAR_COLORS.length]}
+                  />
+                ))}
+                {rates.marginPercent > 0 && (
+                  <Row
+                    label={`Margin (${rates.marginPercent}%)`}
+                    value={`+ ${fmt(quote.marginOnly)}`}
+                    color={BAR_COLORS[marginIdx % BAR_COLORS.length]}
+                  />
+                )}
+                {quote.taxPercent > 0 && (
+                  <Row
+                    label={`${quote.taxLabel} (${quote.taxPercent}%)`}
+                    value={`+ ${fmt(quote.taxAmount)}`}
+                    color={BAR_COLORS[taxIdx % BAR_COLORS.length]}
+                  />
+                )}
+                <Row label="Truck type" value={form.truckType} />
+              </div>
+            </div>
+          )}
+
+          {/* Quote card with share actions */}
+          {price != null && quote != null && volume != null && (
+            <div
+              onClickCapture={(e) => {
+                const el = (e.target as HTMLElement).closest("button, a");
+                if (el && /whatsapp|share/i.test(el.textContent || "")) markLastSent();
+              }}
+            >
+            <QuoteCard
+              companyName={appSettings.companyName}
+              logoDataUrl={appSettings.logoDataUrl}
+              quoteDate={formatDate(new Date(), region.dateFormat)}
+              customerName={form.customerName}
+              pickup={form.pickup}
+              drop={form.drop}
+              distance={form.distance}
+              length={form.length}
+              breadth={form.breadth}
+              height={form.height}
+              volume={volume}
+              truckType={form.truckType}
+              charges={quote.customerCharges}
+              taxLabel={quote.taxLabel}
+              taxPercent={quote.taxPercent}
+              taxAmount={quote.taxAmount}
+              totalPrice={price}
+              currency={region.currency}
+              distanceUnit={unit}
+              dateFormat={region.dateFormat}
+            />
+            </div>
+          )}
+        </main>
+      )}
+
+      {view === "quotes" && (
+        <QuotesPage
+          onGoToBookings={() => {
+            setRecordsTab("bookings");
+            setView("records");
+          }}
+          highlightId={focusQuoteId}
+        />
+      )}
+      {view === "records" && <RecordsPage tab={recordsTab} onTab={setRecordsTab} />}
+      {view === "lanes" && <LaneRatesPage prefill={requestPrefill} />}
+      {view === "settings" && (
+        <SettingsHub
+          settings={appSettings}
+          onChange={(next) => {
+            setAppSettings(next);
+            applyTheme(next.theme);
+          }}
+          onRatesSaved={() => setRates(loadRates())}
+        />
+      )}
+      </div>
         </div>
       </div>
 
@@ -938,29 +827,19 @@ export default function App() {
           {MOBILE_MAIN.map((id) => {
             const t = TAB_BY_ID[id];
             const Icon = t.icon;
-
             return (
               <button
                 key={id}
                 onClick={() => setView(id)}
                 className={`flex-1 min-w-0 flex flex-col items-center gap-0.5 py-2.5 text-[11px] font-medium transition ${
-                  view === id
-                    ? "text-orange-600"
-                    : "text-slate-500 dark:text-slate-400"
+                  view === id ? "text-orange-600" : "text-slate-500 dark:text-slate-400"
                 }`}
               >
                 <span className="relative">
                   <Icon className="w-5 h-5" />
-                  {id === "quotes" && (
-                    <NavBadge
-                      count={unseenQuotes}
-                      className="absolute -top-2 -right-3"
-                    />
-                  )}
+                  {id === "quotes" && <NavBadge count={unseenQuotes} className="absolute -top-2 -right-3" />}
                 </span>
-                <span className="text-center leading-tight px-0.5">
-                  {t.label}
-                </span>
+                <span className="text-center leading-tight px-0.5">{t.label}</span>
               </button>
             );
           })}
@@ -985,15 +864,8 @@ export default function App() {
 }
 
 // Small glowing number shown next to a tab (hidden when the count is 0)
-function NavBadge({
-  count,
-  className = "",
-}: {
-  count: number;
-  className?: string;
-}) {
+function NavBadge({ count, className = "" }: { count: number; className?: string }) {
   if (count <= 0) return null;
-
   return (
     <span
       className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-orange-500 px-1 text-[10px] font-bold text-white shadow-[0_0_10px_2px_rgba(45,212,191,0.7)] animate-pulse ${className}`}
@@ -1019,9 +891,7 @@ function Field({
     <div>
       <div className="flex items-center gap-2 mb-2">
         <span className="text-slate-400">{icon}</span>
-        <label className="text-sm font-medium text-slate-700 dark:text-slate-300">
-          {label}
-        </label>
+        <label className="text-sm font-medium text-slate-700 dark:text-slate-300">{label}</label>
       </div>
       {children}
     </div>
@@ -1039,9 +909,7 @@ function DimensionInput({
 }) {
   return (
     <div>
-      <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">
-        {label}
-      </label>
+      <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">{label}</label>
       <input
         type="text"
         inputMode="decimal"
@@ -1055,15 +923,7 @@ function DimensionInput({
   );
 }
 
-function RouteLine({
-  pickup,
-  drop,
-  distance,
-}: {
-  pickup: string;
-  drop: string;
-  distance: string;
-}) {
+function RouteLine({ pickup, drop, distance, unit }: { pickup: string; drop: string; distance: string; unit: string }) {
   return (
     <div className="mt-5">
       <div className="flex items-center justify-between gap-3 text-xs text-slate-300">
@@ -1079,30 +939,17 @@ function RouteLine({
           style={{ animation: "drive 3s ease-in-out infinite" }}
         />
       </div>
-      <p className="mt-1 text-center text-xs text-slate-400">
-        {distance} {loadAppSettings().distanceUnit}
-      </p>
+      <p className="mt-1 text-center text-xs text-slate-400">{distance} {unit}</p>
     </div>
   );
 }
 
-function Row({
-  label,
-  value,
-  color,
-}: {
-  label: string;
-  value: string;
-  color?: string;
-}) {
+function Row({ label, value, color }: { label: string; value: string; color?: string }) {
   return (
     <div className="flex justify-between">
       <span className="flex items-center gap-2 text-slate-300">
         {color && (
-          <span
-            className="inline-block h-2 w-2 rounded-full"
-            style={{ backgroundColor: color }}
-          />
+          <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
         )}
         {label}
       </span>
