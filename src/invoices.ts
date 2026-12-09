@@ -1,36 +1,28 @@
 import type { Booking } from "./bookings";
 
-export type InvoiceStatus = "Paid" | "Partially Paid" | "Unpaid" | "Overdue";
+export type InvoiceStatus = "Draft" | "Sent" | "Partially paid" | "Paid" | "Overdue";
 
-export const INVOICE_STATUSES: InvoiceStatus[] = ["Unpaid", "Partially Paid", "Overdue", "Paid"];
-
-export const INVOICE_STATUS_STYLE: Record<InvoiceStatus, string> = {
-  Unpaid: "bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200",
-  "Partially Paid": "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300",
-  Overdue: "bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-300",
-  Paid: "bg-green-100 text-green-700 dark:bg-green-500/20 dark:text-green-300",
+export type InvoiceItem = {
+  label: string;
+  amount: number;
 };
-
-export const PAYMENT_METHODS = ["Cash", "UPI", "Bank transfer", "Cheque", "Card", "Other"];
 
 export type Payment = {
   id: string;
-  date: string;
   amount: number;
+  date: string;
   method: string;
   note: string;
 };
 
-export type LineItem = { label: string; amount: number };
-
 export type Invoice = {
   id: string;
   number: string;
-  bookingId?: string;
-  bookingNumber?: string;
+  bookingId: string;
+  bookingNumber: string;
   customerName: string;
   description: string;
-  items: LineItem[];
+  items: InvoiceItem[];
   discount: number;
   taxPercent: number;
   issueDate: string;
@@ -40,101 +32,136 @@ export type Invoice = {
   createdAt: string;
 };
 
-export type NewInvoice = Omit<Invoice, "id" | "number" | "createdAt">;
+const STORAGE_KEY = "fletz.invoices";
 
-const KEY = "fletz.invoices";
-const COUNTER_KEY = "fletz.invoiceCounter";
+export const INVOICE_STATUSES: InvoiceStatus[] = [
+  "Draft",
+  "Sent",
+  "Partially paid",
+  "Paid",
+  "Overdue",
+];
 
-export function todayStr(): string {
-  return new Date().toLocaleDateString("en-CA");
-}
+export const INVOICE_STATUS_STYLE: Record<InvoiceStatus, string> = {
+  Draft: "bg-slate-100 text-slate-700",
+  Sent: "bg-blue-100 text-blue-700",
+  "Partially paid": "bg-amber-100 text-amber-700",
+  Paid: "bg-green-100 text-green-700",
+  Overdue: "bg-red-100 text-red-700",
+};
 
-export function addDays(date: string, days: number): string {
-  const d = new Date(date + "T00:00:00");
-  d.setDate(d.getDate() + days);
-  return d.toLocaleDateString("en-CA");
-}
-
-function r2(n: number) {
-  return Math.round(n * 100) / 100;
-}
-
-export function invoiceTotals(inv: Invoice) {
-  const subtotal = r2(inv.items.reduce((s, i) => s + (i.amount || 0), 0));
-  const discount = r2(inv.discount || 0);
-  const taxable = Math.max(subtotal - discount, 0);
-  const tax = r2(taxable * ((inv.taxPercent || 0) / 100));
-  const total = r2(taxable + tax);
-  const paid = r2(inv.payments.reduce((s, p) => s + p.amount, 0));
-  return { subtotal, discount, tax, total, paid, balance: r2(total - paid) };
-}
-
-export function invoiceStatus(inv: Invoice): InvoiceStatus {
-  const { total, paid, balance } = invoiceTotals(inv);
-  if (balance <= 0.005 && (total > 0 || paid > 0)) return "Paid";
-  if (inv.dueDate && inv.dueDate < todayStr()) return "Overdue";
-  if (paid > 0) return "Partially Paid";
-  return "Unpaid";
-}
-
-function nextInvoiceNumber(): string {
-  let n = 0;
-  try {
-    n = parseInt(localStorage.getItem(COUNTER_KEY) || "0", 10) || 0;
-  } catch {
-    n = 0;
-  }
-  n += 1;
-  try {
-    localStorage.setItem(COUNTER_KEY, String(n));
-  } catch {
-    // storage unavailable
-  }
-  return "INV-" + String(n).padStart(4, "0");
-}
+export const PAYMENT_METHODS = ["UPI", "Bank transfer", "Cash", "Card", "Other"];
 
 export function loadInvoices(): Invoice[] {
   try {
-    const raw = localStorage.getItem(KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Invoice[]) : [];
   } catch {
     return [];
   }
 }
 
-export function saveInvoices(list: Invoice[]) {
-  localStorage.setItem(KEY, JSON.stringify(list));
+export function saveInvoices(invoices: Invoice[]) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(invoices));
 }
 
-export function addInvoice(data: NewInvoice): Invoice {
-  const inv: Invoice = {
-    ...data,
+function nextInvoiceNumber(invoices: Invoice[]) {
+  const max = invoices.reduce((highest, invoice) => {
+    const match = /(\d+)$/.exec(invoice.number || "");
+    return match ? Math.max(highest, Number(match[1])) : highest;
+  }, 0);
+
+  return `INV-${String(max + 1).padStart(4, "0")}`;
+}
+
+export function addInvoice(
+  invoice: Omit<Invoice, "id" | "number" | "createdAt">,
+): Invoice {
+  const invoices = loadInvoices();
+  const created: Invoice = {
+    ...invoice,
     id: String(Date.now()),
-    number: nextInvoiceNumber(),
+    number: nextInvoiceNumber(invoices),
     createdAt: new Date().toISOString(),
   };
-  saveInvoices([inv, ...loadInvoices()]);
-  return inv;
+
+  saveInvoices([created, ...invoices]);
+  return created;
 }
 
-// Creates an invoice from a booking with the customer and shipment details filled in
-export function createInvoiceFromBooking(b: Booking): Invoice {
+export function updateInvoice(id: string, patch: Partial<Invoice>) {
+  saveInvoices(
+    loadInvoices().map((invoice) =>
+      invoice.id === id ? { ...invoice, ...patch } : invoice,
+    ),
+  );
+}
+
+export function deleteInvoice(id: string) {
+  saveInvoices(loadInvoices().filter((invoice) => invoice.id !== id));
+}
+
+export function todayStr() {
+  return new Date().toLocaleDateString("en-CA");
+}
+
+export function addDays(date: string, days: number) {
+  const d = new Date(date + "T00:00:00");
+  d.setDate(d.getDate() + days);
+  return d.toLocaleDateString("en-CA");
+}
+
+export function invoiceTotals(invoice: Invoice) {
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const subtotal = r2(invoice.items.reduce((sum, item) => sum + item.amount, 0));
+  const discount = r2(invoice.discount || 0);
+  const taxable = Math.max(0, subtotal - discount);
+  const tax = r2(taxable * ((invoice.taxPercent || 0) / 100));
+  const total = r2(taxable + tax);
+  const paid = r2(
+    (invoice.payments || []).reduce((sum, payment) => sum + payment.amount, 0),
+  );
+
+  return {
+    subtotal,
+    discount,
+    tax,
+    total,
+    paid,
+    balance: r2(total - paid),
+  };
+}
+
+export function invoiceStatus(invoice: Invoice): InvoiceStatus {
+  const totals = invoiceTotals(invoice);
+
+  if (totals.balance <= 0.005) return "Paid";
+  if (totals.paid > 0) return "Partially paid";
+  if (invoice.dueDate && invoice.dueDate < todayStr()) return "Overdue";
+  return invoice.status || "Draft";
+}
+
+export function createInvoiceFromBooking(
+  booking: Booking,
+  taxPercent = 0,
+): Invoice {
   const today = todayStr();
+
   return addInvoice({
-    bookingId: b.id,
-    bookingNumber: b.number,
-    customerName: b.customerName,
-    description: `${b.pickup} to ${b.drop}`,
+    bookingId: booking.id,
+    bookingNumber: booking.number,
+    customerName: booking.customerName,
+    description: `${booking.pickup} to ${booking.drop}`,
     items: [
       {
-        label: `Freight: ${b.pickup} to ${b.drop}${b.truckType ? ` (${b.truckType})` : ""}`,
-        amount: b.amount,
+        label: `Freight: ${booking.pickup} to ${booking.drop}${
+          booking.truckType ? ` (${booking.truckType})` : ""
+        }`,
+        amount: booking.amount,
       },
     ],
     discount: 0,
-    taxPercent: 0,
+    taxPercent,
     issueDate: today,
     dueDate: addDays(today, 15),
     notes: "",

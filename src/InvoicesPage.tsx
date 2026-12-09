@@ -26,14 +26,12 @@ import {
 import type { Invoice, InvoiceStatus } from "./invoices";
 import { loadBookings } from "./bookings";
 import { loadCustomers, ensureCustomer } from "./customers";
-import { loadAppSettings } from "./appSettings";
+import { loadAppSettings, formatCurrency, formatDate } from "./appSettings";
 
 const input =
   "w-full rounded-xl border border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 px-3.5 py-3 text-base placeholder:text-slate-400 outline-none transition focus:border-orange-500 focus:ring-2 focus:ring-orange-100";
 
-function money(n: number) {
-  return "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
-}
+const money = formatCurrency;
 
 function cleanNumber(v: string) {
   const cleaned = v.replace(/[^0-9.]/g, "");
@@ -43,11 +41,7 @@ function cleanNumber(v: string) {
 
 function fmtDate(d: string) {
   if (!d) return "";
-  return new Date(d + "T00:00:00").toLocaleDateString("en-IN", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
+  return formatDate(d);
 }
 
 function esc(s: string) {
@@ -60,6 +54,7 @@ function esc(s: string) {
 
 function buildInvoiceText(inv: Invoice, company: string) {
   const t = invoiceTotals(inv);
+  const taxLabel = loadAppSettings().taxLabel;
   const lines = [
     `*Invoice ${inv.number}*`,
     company ? `From: ${company}` : "",
@@ -68,7 +63,9 @@ function buildInvoiceText(inv: Invoice, company: string) {
     "",
     ...inv.items.map((i) => `${i.label}: ${money(i.amount)}`),
     t.discount > 0 ? `Discount: -${money(t.discount)}` : "",
-    inv.taxPercent > 0 ? `Tax (${inv.taxPercent}%): ${money(t.tax)}` : "",
+    inv.taxPercent > 0
+      ? `${taxLabel} (${inv.taxPercent}%): ${money(t.tax)}`
+      : "",
     `*Total: ${money(t.total)}*`,
     t.paid > 0 ? `Paid: ${money(t.paid)}` : "",
     t.balance > 0.005 ? `*Balance due: ${money(t.balance)}*` : "Paid in full. Thank you!",
@@ -82,6 +79,7 @@ function buildInvoiceText(inv: Invoice, company: string) {
 function printInvoice(inv: Invoice, company: string, logo: string | null | undefined) {
   const t = invoiceTotals(inv);
   const status = invoiceStatus(inv);
+  const taxLabel = loadAppSettings().taxLabel;
   const rows = inv.items
     .map(
       (i) =>
@@ -117,7 +115,7 @@ function printInvoice(inv: Invoice, company: string, logo: string | null | undef
 <table class="tot"><tbody>
 <tr><td class="r">Subtotal</td><td class="r" style="width:140px">${esc(money(t.subtotal))}</td></tr>
 ${t.discount > 0 ? `<tr><td class="r">Discount</td><td class="r">-${esc(money(t.discount))}</td></tr>` : ""}
-${inv.taxPercent > 0 ? `<tr><td class="r">Tax (${inv.taxPercent}%)</td><td class="r">${esc(money(t.tax))}</td></tr>` : ""}
+${inv.taxPercent > 0 ? `<tr><td class="r">${esc(taxLabel)} (${inv.taxPercent}%)</td><td class="r">${esc(money(t.tax))}</td></tr>` : ""}
 <tr class="grand"><td class="r">Total</td><td class="r">${esc(money(t.total))}</td></tr>
 ${t.paid > 0 ? `<tr><td class="r">Paid</td><td class="r">${esc(money(t.paid))}</td></tr>` : ""}
 <tr class="grand"><td class="r">Balance due</td><td class="r">${esc(money(Math.max(t.balance, 0)))}</td></tr>
@@ -137,7 +135,7 @@ ${inv.notes ? `<p class="muted" style="margin-top:24px">${esc(inv.notes)}</p>` :
 
 type FormItem = { label: string; amount: string };
 
-function newForm() {
+function newForm(taxPercent = 0) {
   const today = todayStr();
   return {
     customerName: "",
@@ -145,7 +143,7 @@ function newForm() {
     description: "",
     items: [{ label: "Freight charges", amount: "" }] as FormItem[],
     discount: "",
-    taxPercent: "0",
+    taxPercent: String(taxPercent),
     issueDate: today,
     dueDate: addDays(today, 15),
     notes: "",
@@ -155,7 +153,7 @@ function newForm() {
 export default function InvoicesPage() {
   const [list, setList] = useState<Invoice[]>(loadInvoices);
   const [bookings] = useState(loadBookings);
-  const [form, setForm] = useState(newForm);
+  const [form, setForm] = useState(() => newForm(loadAppSettings().taxPercent));
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -186,14 +184,14 @@ export default function InvoicesPage() {
   function createFromBooking(bookingId: string) {
     const b = bookings.find((x) => x.id === bookingId);
     if (!b) return;
-    createInvoiceFromBooking(b);
+    createInvoiceFromBooking(b, settings.taxPercent);
     ensureCustomer(b.customerName);
     setList(loadInvoices());
   }
 
   function openNew() {
     setEditingId(null);
-    setForm(newForm());
+    setForm(newForm(settings.taxPercent));
     setFormError(null);
     setShowForm(true);
   }
@@ -219,7 +217,7 @@ export default function InvoicesPage() {
   function closeForm() {
     setShowForm(false);
     setEditingId(null);
-    setForm(newForm());
+    setForm(newForm(settings.taxPercent));
     setFormError(null);
   }
 
@@ -350,7 +348,7 @@ export default function InvoicesPage() {
 
   return (
     <main className="max-w-2xl mx-auto px-4 py-6 pb-40 sm:pb-32 space-y-4">
-      {/* Top bar */}
+            {/* Top bar */}
       <div className="flex items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold">Invoices</h2>
@@ -501,7 +499,7 @@ export default function InvoicesPage() {
               />
             </label>
             <label className="text-xs text-slate-500 dark:text-slate-400">
-              Tax % (leave 0 if the amount already includes tax)
+              {settings.taxLabel} % (leave 0 if the amount already includes tax)
               <input
                 className={input + " mt-1"}
                 inputMode="decimal"

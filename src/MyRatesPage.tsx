@@ -1,26 +1,50 @@
 import { useState } from "react";
-import { Tag, Save, RotateCcw, Check, Truck } from "lucide-react";
-import { Rates, TRUCK_TYPES, DEFAULT_RATES, loadRates, saveRates, clearRates } from "./rates";
+import { Save, RotateCcw, Check, Truck } from "lucide-react";
+import { Rates, DEFAULT_RATES, loadRates, saveRates, clearRates } from "./rates";
+import { getTruckTypes, loadAppSettings } from "./appSettings";
 
 type Props = {
   onSaved: () => void;
 };
 
 export default function MyRatesPage({ onSaved }: Props) {
-  const [draft, setDraft] = useState<Rates>(loadRates);
+  const types = getTruckTypes();
+  const settings = loadAppSettings();
+  const [draft, setDraft] = useState<Rates>(() => {
+    const r = loadRates();
+    return {
+      ...r,
+      trucks: Object.fromEntries(
+        types.map((t) => [
+          t,
+          r.trucks[t] || { ratePerKm: 0, truckRent: 0 },
+        ]),
+      ),
+    };
+  });
   const [saved, setSaved] = useState(false);
 
-  function updateTruck(truck: string, field: "ratePerKm" | "truckRent", value: string) {
+  function updateTruck(
+    truck: string,
+    field: "ratePerKm" | "truckRent",
+    value: string,
+  ) {
     const n = parseFloat(value);
     setDraft((d) => ({
       ...d,
-      trucks: { ...d.trucks, [truck]: { ...d.trucks[truck as keyof typeof d.trucks], [field]: isNaN(n) ? 0 : n } },
+      trucks: {
+        ...d.trucks,
+        [truck]: {
+          ...d.trucks[truck],
+          [field]: isNaN(n) ? 0 : n,
+        },
+      },
     }));
     setSaved(false);
   }
 
   function updateShared(
-    key: "ratePerCubicMeter" | "driverCharge" | "marginPercent" | "minimumPrice" | "gstPercent",
+    key: "ratePerCubicMeter" | "driverCharge" | "marginPercent" | "minimumPrice",
     value: string,
   ) {
     const n = parseFloat(value);
@@ -48,25 +72,33 @@ export default function MyRatesPage({ onSaved }: Props) {
           These rates are used to calculate your quotes.
         </p>
 
-        {/* Per-truck rates table */}
         <div>
           <div className="flex items-center gap-2 mb-2">
             <Truck className="w-4 h-4 text-slate-400" />
-            <span className="text-sm font-medium text-slate-700 dark:text-slate-300">Rates per truck type</span>
+            <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
+              Rates per truck type
+            </span>
           </div>
           <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-xs uppercase tracking-wide">
                   <th className="text-left font-medium px-3 py-2.5">Truck</th>
-                  <th className="text-left font-medium px-3 py-2.5 w-32">₹/km</th>
-                  <th className="text-left font-medium px-3 py-2.5 w-32">Rent (₹)</th>
+                  <th className="text-left font-medium px-3 py-2.5 w-32">
+                    {settings.currency}/
+                    {settings.distanceUnit === "miles" ? "mile" : "km"}
+                  </th>
+                  <th className="text-left font-medium px-3 py-2.5 w-32">
+                    Rent ({settings.currency})
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-700">
-                {TRUCK_TYPES.map((t) => (
+                {types.map((t) => (
                   <tr key={t}>
-                    <td className="px-3 py-2 font-medium text-slate-800 dark:text-slate-100">{t}</td>
+                    <td className="px-3 py-2 font-medium text-slate-800 dark:text-slate-100">
+                      {t}
+                    </td>
                     <td className="px-3 py-2">
                       <NumberCell
                         value={draft.trucks[t].ratePerKm}
@@ -86,17 +118,16 @@ export default function MyRatesPage({ onSaved }: Props) {
           </div>
         </div>
 
-        {/* Shared rates */}
         <div className="space-y-4 pt-1">
           <SharedField
             label="Rate per cubic meter"
-            suffix="₹/m³"
+            suffix={`${settings.currency}/m³`}
             value={draft.ratePerCubicMeter}
             onChange={(v) => updateShared("ratePerCubicMeter", v)}
           />
           <SharedField
             label="Driver charge"
-            suffix="₹"
+            suffix={settings.currency}
             value={draft.driverCharge}
             onChange={(v) => updateShared("driverCharge", v)}
           />
@@ -108,21 +139,10 @@ export default function MyRatesPage({ onSaved }: Props) {
           />
           <SharedField
             label="Minimum price"
-            suffix="₹"
+            suffix={settings.currency}
             value={draft.minimumPrice}
             onChange={(v) => updateShared("minimumPrice", v)}
           />
-          <div>
-            <SharedField
-              label="GST %"
-              suffix="%"
-              value={draft.gstPercent}
-              onChange={(v) => updateShared("gstPercent", v)}
-            />
-            <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-              Set to 5 or 18 if you charge GST.
-            </p>
-          </div>
         </div>
 
         <div className="flex gap-3 pt-1">
@@ -149,7 +169,13 @@ export default function MyRatesPage({ onSaved }: Props) {
 const cellClass =
   "w-full rounded-lg border border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 px-2.5 py-2 text-base outline-none transition focus:border-orange-500 focus:ring-2 focus:ring-orange-100";
 
-function NumberCell({ value, onChange }: { value: number; onChange: (v: string) => void }) {
+function NumberCell({
+  value,
+  onChange,
+}: {
+  value: number;
+  onChange: (v: string) => void;
+}) {
   return (
     <input
       type="number"
@@ -176,7 +202,9 @@ function SharedField({
 }) {
   return (
     <div>
-      <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">{label}</label>
+      <label className="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+        {label}
+      </label>
       <div className="relative">
         <input
           type="number"

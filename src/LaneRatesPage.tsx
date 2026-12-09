@@ -10,10 +10,9 @@ import {
   Copy,
   Check,
 } from "lucide-react";
-import { TRUCK_TYPES } from "./rates";
 import { enterNext } from "./enterNext";
 import Toast from "./Toast";
-import { loadAppSettings } from "./appSettings";
+import { getTruckTypes, formatCurrency, loadAppSettings } from "./appSettings";
 import {
   LaneRate,
   loadLaneRates,
@@ -32,9 +31,7 @@ export type RatePrefill = { from: string; to: string; truckType: string; cargo: 
 const input =
   "w-full rounded-xl border border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 px-3.5 py-3 text-base placeholder:text-slate-400 outline-none transition focus:border-sky-500 focus:ring-2 focus:ring-sky-100";
 
-function money(n: number) {
-  return "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
-}
+const money = formatCurrency;
 
 function cleanNumber(v: string) {
   const cleaned = v.replace(/[^0-9.]/g, "");
@@ -48,6 +45,7 @@ Mumbai,Delhi,Large truck,62000,Kumar Carriers
 Chennai,Bangalore,Medium truck,18500,Sai Logistics`;
 
 export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
+  const truckTypes = getTruckTypes();
   const [list, setList] = useState<LaneRate[]>(loadLaneRates);
   const [search, setSearch] = useState("");
 
@@ -290,7 +288,7 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
 
   return (
     <main className="max-w-2xl mx-auto px-4 py-6 pb-40 sm:pb-32 space-y-4">
-      <div>
+            <div>
         <h2 className="text-lg font-bold">Lane Rates</h2>
         <p className="text-xs text-slate-500 dark:text-slate-400">
           Rates you get from carriers. Not shown to customers.
@@ -329,7 +327,7 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
             onChange={(e) => setReq({ ...req, truck: e.target.value })}
           >
             <option value="">Any truck</option>
-            {TRUCK_TYPES.map((t) => (
+            {truckTypes.map((t) => (
               <option key={t} value={t}>
                 {t}
               </option>
@@ -345,16 +343,16 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
         </div>
         <input
           className={input}
-            enterKeyHint="next"
-          placeholder="Cargo (e.g. 2 x 1.5 x 1.5 m, 800 kg)"
+          enterKeyHint="next"
+          placeholder={`Cargo (e.g. 2 x 1.5 x 1.5 m, 800 ${loadAppSettings().weightUnit})`}
           value={req.cargo}
           onChange={(e) => setReq({ ...req, cargo: e.target.value })}
         />
         <input
           className={input}
-            enterKeyHint="next"
+          enterKeyHint="next"
           type="tel"
-          placeholder="Carrier's WhatsApp number with country code (optional)"
+          placeholder={`Carrier's WhatsApp number (${loadAppSettings().phoneCountryCode}, optional)`}
           value={req.phone}
           onChange={(e) => setReq({ ...req, phone: e.target.value })}
         />
@@ -463,7 +461,7 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
                 <input
                   className={input + " !py-2 !text-sm"}
                   inputMode="decimal"
-                  placeholder="Rate ₹"
+                  placeholder={`Rate ${loadAppSettings().currency}`}
                   value={r.rate}
                   onChange={(e) => updateWaRow(i, { rate: cleanNumber(e.target.value) })}
                 />
@@ -525,14 +523,14 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
           <div className="grid grid-cols-2 gap-3">
             <input
               className={input}
-            enterKeyHint="next"
+              enterKeyHint="next"
               placeholder="From *"
               value={add.from}
               onChange={(e) => setAdd({ ...add, from: e.target.value })}
             />
             <input
               className={input}
-            enterKeyHint="next"
+              enterKeyHint="next"
               placeholder="To *"
               value={add.to}
               onChange={(e) => setAdd({ ...add, to: e.target.value })}
@@ -545,7 +543,7 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
               onChange={(e) => setAdd({ ...add, truckType: e.target.value })}
             >
               <option value="">Any truck</option>
-              {TRUCK_TYPES.map((t) => (
+              {truckTypes.map((t) => (
                 <option key={t} value={t}>
                   {t}
                 </option>
@@ -553,10 +551,10 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
             </select>
             <input
               className={input}
-            enterKeyHint="next"
+              enterKeyHint="next"
               type="text"
               inputMode="decimal"
-              placeholder="Rate (₹) *"
+              placeholder={`Rate (${loadAppSettings().currency}) *`}
               value={add.rate}
               onChange={(e) => setAdd({ ...add, rate: cleanNumber(e.target.value) })}
             />
