@@ -13,9 +13,10 @@ export default function SettingsHub({
   onChange: (next: AppSettings) => void;
   onRatesSaved: () => void;
 }) {
-  const [part, setPart] = useState<"general" | "rates">("general");
-  const chips: { id: "general" | "rates"; label: string }[] = [
+  const [part, setPart] = useState<"general" | "region" | "rates">("general");
+  const chips: { id: "general" | "region" | "rates"; label: string }[] = [
     { id: "general", label: "General" },
+    { id: "region", label: "Region" },
     { id: "rates", label: "My price rates" },
   ];
   return (
@@ -37,8 +38,8 @@ export default function SettingsHub({
           ))}
         </div>
       </div>
-      {part === "general" ? (
-        <SettingsPage settings={settings} onChange={onChange} />
+      {part !== "rates" ? (
+        <SettingsPage settings={settings} onChange={onChange} section={part} />
       ) : (
         <MyRatesPage onSaved={onRatesSaved} />
       )}

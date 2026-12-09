@@ -17,12 +17,13 @@ import {
   Plus,
   X,
 } from "lucide-react";
-import { AppSettings, saveAppSettings, applyTheme } from "./appSettings";
+import { AppSettings, saveAppSettings } from "./appSettings";
 import { COUNTRY_PRESETS, CURRENCIES, CurrencyCode, presetFor } from "./region";
 
 type Props = {
   settings: AppSettings;
   onChange: (next: AppSettings) => void;
+  section: "general" | "region" | "rates";
 };
 
 const input =
@@ -48,9 +49,10 @@ function Section({
   );
 }
 
-export default function SettingsPage({ settings, onChange }: Props) {
+export default function SettingsPage({ settings, onChange, section }: Props) {
   const [justSaved, setJustSaved] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+
   const [newTruck, setNewTruck] = useState("");
 
   function persist(next: AppSettings) {
@@ -113,248 +115,254 @@ export default function SettingsPage({ settings, onChange }: Props) {
   return (
     <main className="max-w-2xl mx-auto px-4 py-6 pb-40 sm:pb-32">
       <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-5 sm:p-6 space-y-6">
-        {/* Region */}
-        <Section icon={<Globe className="w-4 h-4" />} title="Where do you operate?">
-          <select
-            className={input}
-            value={region.country}
-            onChange={(e) => setCountry(e.target.value)}
-          >
-            <option value="">Choose a country</option>
-            {COUNTRY_PRESETS.map((p) => (
-              <option key={p.country} value={p.country}>
-                {p.country}
-              </option>
-            ))}
-          </select>
-          <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-            Picking a country sets currency, units, tax label, phone code and date format in one go.
-          </p>
-        </Section>
-
-        {/* Currency */}
-        <Section icon={<Coins className="w-4 h-4" />} title="Currency">
-          <select
-            className={input}
-            value={region.currency}
-            onChange={(e) => setRegion({ currency: e.target.value as CurrencyCode })}
-          >
-            {CURRENCIES.map((c) => (
-              <option key={c.code} value={c.code}>
-                {c.symbol} {c.code} — {c.label}
-              </option>
-            ))}
-          </select>
-        </Section>
-
-        {/* Units */}
-        <Section icon={<Ruler className="w-4 h-4" />} title="Units">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">Distance</label>
+        {section === "region" && (
+          <>
+            {/* Region */}
+            <Section icon={<Globe className="w-4 h-4" />} title="Where do you operate?">
               <select
                 className={input}
-                value={region.distanceUnit}
-                onChange={(e) => setRegion({ distanceUnit: e.target.value as "km" | "miles" })}
+                value={region.country}
+                onChange={(e) => setCountry(e.target.value)}
               >
-                <option value="km">Kilometers (km)</option>
-                <option value="miles">Miles</option>
+                <option value="">Choose a country</option>
+                {COUNTRY_PRESETS.map((p) => (
+                  <option key={p.country} value={p.country}>
+                    {p.country}
+                  </option>
+                ))}
               </select>
-            </div>
-            <div>
-              <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">Weight</label>
+              <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                Picking a country sets currency, units, tax label, phone code and date format in one go.
+              </p>
+            </Section>
+
+            {/* Currency */}
+            <Section icon={<Coins className="w-4 h-4" />} title="Currency">
               <select
                 className={input}
-                value={region.weightUnit}
-                onChange={(e) => setRegion({ weightUnit: e.target.value as "kg" | "lb" })}
+                value={region.currency}
+                onChange={(e) => setRegion({ currency: e.target.value as CurrencyCode })}
               >
-                <option value="kg">Kilograms (kg)</option>
-                <option value="lb">Pounds (lb)</option>
+                {CURRENCIES.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.symbol} {c.code} — {c.label}
+                  </option>
+                ))}
               </select>
-            </div>
-          </div>
-        </Section>
+            </Section>
 
-        {/* Tax */}
-        <Section icon={<Percent className="w-4 h-4" />} title="Tax label">
-          <input
-            type="text"
-            className={input}
-            value={region.taxLabel}
-            onChange={(e) => setRegion({ taxLabel: e.target.value })}
-            placeholder="GST, VAT or Sales tax"
-          />
-          <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-            Shown on quotes and invoices instead of "GST". Set the percentage in My price rates.
-          </p>
-        </Section>
-
-        {/* Truck types */}
-        <Section icon={<Truck className="w-4 h-4" />} title="Truck types">
-          <div className="flex flex-wrap gap-2 mb-3">
-            {region.trucks.map((t) => (
-              <span
-                key={t}
-                className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-sm font-medium text-slate-700 dark:text-slate-200"
-              >
-                {t}
-                <button
-                  onClick={() => removeTruck(t)}
-                  aria-label={`Remove ${t}`}
-                  className="text-slate-400 hover:text-red-600"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </span>
-            ))}
-            {region.trucks.length === 0 && (
-              <span className="text-sm text-slate-400">No truck types yet</span>
-            )}
-          </div>
-          <div className="flex gap-2">
-            <input
-              type="text"
-              className={input}
-              value={newTruck}
-              onChange={(e) => setNewTruck(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  addTruck(newTruck);
-                }
-              }}
-              placeholder="Add a truck type"
-            />
-            <button
-              onClick={() => addTruck(newTruck)}
-              className="shrink-0 inline-flex items-center justify-center w-12 rounded-xl bg-orange-500 text-white hover:bg-orange-600 active:scale-[0.98]"
-              aria-label="Add truck type"
-            >
-              <Plus className="w-5 h-5" />
-            </button>
-          </div>
-          <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-            These appear in the Calculator. Set each one's rates in My price rates.
-          </p>
-        </Section>
-
-        {/* Phone code */}
-        <Section icon={<Phone className="w-4 h-4" />} title="Phone code">
-          <input
-            type="text"
-            className={input}
-            value={region.phoneCode}
-            onChange={(e) => setRegion({ phoneCode: e.target.value })}
-            placeholder="+91, +971, +1…"
-          />
-          <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-            Filled in automatically when you add a phone number.
-          </p>
-        </Section>
-
-        {/* Date format */}
-        <Section icon={<CalendarDays className="w-4 h-4" />} title="Date format">
-          <div className="flex gap-2">
-            {(["dmy", "mdy"] as const).map((f) => (
-              <button
-                key={f}
-                onClick={() => setRegion({ dateFormat: f })}
-                className={`flex-1 py-3 rounded-xl border font-medium transition active:scale-[0.99] ${
-                  region.dateFormat === f
-                    ? "border-orange-500 bg-orange-50 dark:bg-orange-500/10 text-orange-600"
-                    : "border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-                }`}
-              >
-                {f === "dmy" ? "9 Dec 2026" : "Dec 9, 2026"}
-              </button>
-            ))}
-          </div>
-        </Section>
-
-        {/* Appearance */}
-        <Section icon={<Sun className="w-4 h-4" />} title="Appearance">
-          <div className="flex gap-2">
-            <button
-              onClick={() => persist({ ...settings, theme: "light" })}
-              className={`flex-1 inline-flex items-center justify-center gap-2 py-3 rounded-xl border font-medium transition active:scale-[0.99] ${
-                settings.theme === "light"
-                  ? "border-orange-500 bg-orange-50 dark:bg-orange-500/10 text-orange-600"
-                  : "border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-              }`}
-            >
-              <Sun className="w-5 h-5" />
-              Light
-            </button>
-            <button
-              onClick={() => persist({ ...settings, theme: "dark" })}
-              className={`flex-1 inline-flex items-center justify-center gap-2 py-3 rounded-xl border font-medium transition active:scale-[0.99] ${
-                settings.theme === "dark"
-                  ? "border-orange-500 bg-orange-50 dark:bg-orange-500/10 text-orange-600"
-                  : "border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
-              }`}
-            >
-              <Moon className="w-5 h-5" />
-              Dark
-            </button>
-          </div>
-        </Section>
-
-        {/* Company name */}
-        <Section icon={<Building2 className="w-4 h-4" />} title="Company name">
-          <input
-            type="text"
-            value={settings.companyName}
-            onChange={(e) => persist({ ...settings, companyName: e.target.value })}
-            placeholder="Enter your company name"
-            className={input}
-          />
-        </Section>
-
-        {/* Company logo */}
-        <Section icon={<ImagePlus className="w-4 h-4" />} title="Company logo">
-          <div className="flex items-center gap-3">
-            {settings.logoDataUrl ? (
-              <img
-                src={settings.logoDataUrl}
-                alt="Company logo"
-                className="w-16 h-16 rounded-xl object-cover border border-slate-200 dark:border-slate-600"
-              />
-            ) : (
-              <div className="w-16 h-16 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 flex items-center justify-center text-slate-400">
-                <ImagePlus className="w-6 h-6" />
+            {/* Units */}
+            <Section icon={<Ruler className="w-4 h-4" />} title="Units">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">Distance</label>
+                  <select
+                    className={input}
+                    value={region.distanceUnit}
+                    onChange={(e) => setRegion({ distanceUnit: e.target.value as "km" | "miles" })}
+                  >
+                    <option value="km">Kilometers (km)</option>
+                    <option value="miles">Miles</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">Weight</label>
+                  <select
+                    className={input}
+                    value={region.weightUnit}
+                    onChange={(e) => setRegion({ weightUnit: e.target.value as "kg" | "lb" })}
+                  >
+                    <option value="kg">Kilograms (kg)</option>
+                    <option value="lb">Pounds (lb)</option>
+                  </select>
+                </div>
               </div>
-            )}
-            <div className="flex-1 flex flex-col gap-2">
-              <button
-                onClick={() => fileRef.current?.click()}
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 font-medium py-2.5 px-4 text-sm transition hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-[0.99]"
-              >
-                <ImagePlus className="w-4 h-4" />
-                {settings.logoDataUrl ? "Change logo" : "Upload logo"}
-              </button>
-              {settings.logoDataUrl && (
-                <button
-                  onClick={() => persist({ ...settings, logoDataUrl: null })}
-                  className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-200 text-red-600 font-medium py-2 px-4 text-sm transition hover:bg-red-50 active:scale-[0.99]"
-                >
-                  <Trash2 className="w-4 h-4" />
-                  Remove
-                </button>
-              )}
-            </div>
-          </div>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            onChange={(e) => {
-              handleLogoFile(e.target.files?.[0]);
-              e.target.value = "";
-            }}
-          />
-        </Section>
+            </Section>
 
+            {/* Tax */}
+            <Section icon={<Percent className="w-4 h-4" />} title="Tax label">
+              <input
+                type="text"
+                className={input}
+                value={region.taxLabel}
+                onChange={(e) => setRegion({ taxLabel: e.target.value })}
+                placeholder="GST, VAT or Sales tax"
+              />
+              <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                Shown on quotes and invoices instead of "GST". Set the percentage in My price rates.
+              </p>
+            </Section>
+
+            {/* Truck types */}
+            <Section icon={<Truck className="w-4 h-4" />} title="Truck types">
+              <div className="flex flex-wrap gap-2 mb-3">
+                {region.trucks.map((t) => (
+                  <span
+                    key={t}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-sm font-medium text-slate-700 dark:text-slate-200"
+                  >
+                    {t}
+                    <button
+                      onClick={() => removeTruck(t)}
+                      aria-label={`Remove ${t}`}
+                      className="text-slate-400 hover:text-red-600"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </span>
+                ))}
+                {region.trucks.length === 0 && (
+                  <span className="text-sm text-slate-400">No truck types yet</span>
+                )}
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  className={input}
+                  value={newTruck}
+                  onChange={(e) => setNewTruck(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      addTruck(newTruck);
+                    }
+                  }}
+                  placeholder="Add a truck type"
+                />
+                <button
+                  onClick={() => addTruck(newTruck)}
+                  className="shrink-0 inline-flex items-center justify-center w-12 rounded-xl bg-orange-500 text-white hover:bg-orange-600 active:scale-[0.98]"
+                  aria-label="Add truck type"
+                >
+                  <Plus className="w-5 h-5" />
+                </button>
+              </div>
+              <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                These appear in the Calculator. Set each one's rates in My price rates.
+              </p>
+            </Section>
+
+            {/* Phone code */}
+            <Section icon={<Phone className="w-4 h-4" />} title="Phone code">
+              <input
+                type="text"
+                className={input}
+                value={region.phoneCode}
+                onChange={(e) => setRegion({ phoneCode: e.target.value })}
+                placeholder="+91, +971, +1…"
+              />
+              <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                Filled in automatically when you add a phone number.
+              </p>
+            </Section>
+
+            {/* Date format */}
+            <Section icon={<CalendarDays className="w-4 h-4" />} title="Date format">
+              <div className="flex gap-2">
+                {(["dmy", "mdy"] as const).map((f) => (
+                  <button
+                    key={f}
+                    onClick={() => setRegion({ dateFormat: f })}
+                    className={`flex-1 py-3 rounded-xl border font-medium transition active:scale-[0.99] ${
+                      region.dateFormat === f
+                        ? "border-orange-500 bg-orange-50 dark:bg-orange-500/10 text-orange-600"
+                        : "border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                    }`}
+                  >
+                    {f === "dmy" ? "9 Dec 2026" : "Dec 9, 2026"}
+                  </button>
+                ))}
+              </div>
+            </Section>
+          </>
+        )}
+        {section === "general" && (
+          <>
+            {/* Appearance */}
+            <Section icon={<Sun className="w-4 h-4" />} title="Appearance">
+              <div className="flex gap-2">
+                <button
+                  onClick={() => persist({ ...settings, theme: "light" })}
+                  className={`flex-1 inline-flex items-center justify-center gap-2 py-3 rounded-xl border font-medium transition active:scale-[0.99] ${
+                    settings.theme === "light"
+                      ? "border-orange-500 bg-orange-50 dark:bg-orange-500/10 text-orange-600"
+                      : "border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  }`}
+                >
+                  <Sun className="w-5 h-5" />
+                  Light
+                </button>
+                <button
+                  onClick={() => persist({ ...settings, theme: "dark" })}
+                  className={`flex-1 inline-flex items-center justify-center gap-2 py-3 rounded-xl border font-medium transition active:scale-[0.99] ${
+                    settings.theme === "dark"
+                      ? "border-orange-500 bg-orange-50 dark:bg-orange-500/10 text-orange-600"
+                      : "border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  }`}
+                >
+                  <Moon className="w-5 h-5" />
+                  Dark
+                </button>
+              </div>
+            </Section>
+
+            {/* Company name */}
+            <Section icon={<Building2 className="w-4 h-4" />} title="Company name">
+              <input
+                type="text"
+                value={settings.companyName}
+                onChange={(e) => persist({ ...settings, companyName: e.target.value })}
+                placeholder="Enter your company name"
+                className={input}
+              />
+            </Section>
+
+            {/* Company logo */}
+            <Section icon={<ImagePlus className="w-4 h-4" />} title="Company logo">
+              <div className="flex items-center gap-3">
+                {settings.logoDataUrl ? (
+                  <img
+                    src={settings.logoDataUrl}
+                    alt="Company logo"
+                    className="w-16 h-16 rounded-xl object-cover border border-slate-200 dark:border-slate-600"
+                  />
+                ) : (
+                  <div className="w-16 h-16 rounded-xl border border-dashed border-slate-300 dark:border-slate-600 flex items-center justify-center text-slate-400">
+                    <ImagePlus className="w-6 h-6" />
+                  </div>
+                )}
+                <div className="flex-1 flex flex-col gap-2">
+                  <button
+                    onClick={() => fileRef.current?.click()}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 font-medium py-2.5 px-4 text-sm transition hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-[0.99]"
+                  >
+                    <ImagePlus className="w-4 h-4" />
+                    {settings.logoDataUrl ? "Change logo" : "Upload logo"}
+                  </button>
+                  {settings.logoDataUrl && (
+                    <button
+                      onClick={() => persist({ ...settings, logoDataUrl: null })}
+                      className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-200 text-red-600 font-medium py-2 px-4 text-sm transition hover:bg-red-50 active:scale-[0.99]"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      Remove
+                    </button>
+                  )}
+                </div>
+              </div>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => {
+                  handleLogoFile(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+            </Section>
+          </>
+        )}
         {/* Saved indicator */}
         <div className="flex items-center justify-end h-6 text-sm text-green-600" aria-live="polite">
           {justSaved && (
