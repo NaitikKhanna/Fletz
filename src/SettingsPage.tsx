@@ -20,6 +20,7 @@ import {
 import { AppSettings, saveAppSettings } from "./appSettings";
 import { COUNTRY_PRESETS, CURRENCIES, CurrencyCode, presetFor } from "./region";
 import { loadRates, saveRates } from "./rates";
+
 type Props = {
   settings: AppSettings;
   onChange: (next: AppSettings) => void;
@@ -76,73 +77,74 @@ export default function SettingsPage({ settings, onChange, section }: Props) {
 
   const region = settings.region;
 
-  // Picking a country sets currency, units, tax label, phone code and date format at once
+  // Picking a country sets currency, units, tax label, phone code, date format and trucks
   function setCountry(country: string) {
-  const p = presetFor(country);
-  if (!p) return;
+    const p = presetFor(country);
+    if (!p) return;
 
-  // 1. Update region (including truck list from the preset)
-  const next: AppSettings = {
-    ...settings,
-    region: {
-      ...region,
-      country,
-      currency: p.currency,
-      distanceUnit: p.distanceUnit,
-      weightUnit: p.weightUnit,
-      taxLabel: p.taxLabel,
-      phoneCode: p.phoneCode,
-      dateFormat: p.dateFormat,
-      trucks: p.trucks, // ← this was missing
-    },
-  };
-  persist(next);
+    // 1. Update rates FIRST (so Calculator gets new trucks immediately)
+    const current = loadRates();
+    const trucks: Record<string, { ratePerKm: number; truckRent: number }> = {};
+    for (const t of p.trucks) {
+      trucks[t] = current.trucks[t] ?? { ratePerKm: 0, truckRent: 0 };
+    }
+    saveRates({
+      ...current,
+      truckTypes: p.trucks,
+      trucks,
+      taxPercent: p.taxPercent ?? current.taxPercent,
+    });
 
-  // 2. Sync the new truck list into rates so Calculator updates immediately
-  const current = loadRates();
-  const trucks: Record<string, { ratePerKm: number; truckRent: number }> = {};
-  for (const t of p.trucks) {
-    trucks[t] = current.trucks[t] ?? { ratePerKm: 0, truckRent: 0 };
+    // 2. THEN update settings (this triggers the Calculator refresh)
+    const next: AppSettings = {
+      ...settings,
+      region: {
+        ...region,
+        country,
+        currency: p.currency,
+        distanceUnit: p.distanceUnit,
+        weightUnit: p.weightUnit,
+        taxLabel: p.taxLabel,
+        phoneCode: p.phoneCode,
+        dateFormat: p.dateFormat,
+        trucks: p.trucks,
+      },
+    };
+    persist(next);
   }
-  saveRates({
-    ...current,
-    truckTypes: p.trucks,
-    trucks,
-    taxPercent: p.taxPercent ?? current.taxPercent,
-  });
-}
 
   function setRegion(patch: Partial<AppSettings["region"]>) {
     persist({ ...settings, region: { ...region, ...patch } });
   }
 
- function syncTrucksToRates(nextTrucks: string[]) {
-  const current = loadRates();
-  const trucks: Record<string, { ratePerKm: number; truckRent: number }> = {};
-  for (const t of nextTrucks) {
-    trucks[t] = current.trucks[t] ?? { ratePerKm: 0, truckRent: 0 };
+  function syncTrucksToRates(nextTrucks: string[]) {
+    const current = loadRates();
+    const trucks: Record<string, { ratePerKm: number; truckRent: number }> = {};
+    for (const t of nextTrucks) {
+      trucks[t] = current.trucks[t] ?? { ratePerKm: 0, truckRent: 0 };
+    }
+    saveRates({
+      ...current,
+      truckTypes: nextTrucks,
+      trucks,
+    });
   }
-  saveRates({
-    ...current,
-    truckTypes: nextTrucks,
-    trucks,
-  });
-}
 
-function addTruck(name: string) {
-  const t = name.trim();
-  if (!t) return;
-  const next = [...new Set([...region.trucks, t])];
-  setRegion({ trucks: next });
-  syncTrucksToRates(next);
-  setNewTruck("");
-}
+  function addTruck(name: string) {
+    const t = name.trim();
+    if (!t) return;
+    const next = [...new Set([...region.trucks, t])];
+    syncTrucksToRates(next); // rates first
+    setRegion({ trucks: next });
+    setNewTruck("");
+  }
 
-function removeTruck(name: string) {
-  const next = region.trucks.filter((t) => t !== name);
-  setRegion({ trucks: next });
-  syncTrucksToRates(next);
-}
+  function removeTruck(name: string) {
+    const next = region.trucks.filter((t) => t !== name);
+    syncTrucksToRates(next); // rates first
+    setRegion({ trucks: next });
+  }
+
   return (
     <main className="max-w-2xl mx-auto px-4 py-6 pb-40 sm:pb-32">
       <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-5 sm:p-6 space-y-6">
