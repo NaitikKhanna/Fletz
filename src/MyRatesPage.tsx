@@ -182,7 +182,8 @@ function NumberCell({
       inputMode="decimal"
       min="0"
       step="any"
-      value={value}
+      value={value === 0 ? "" : value}
+      placeholder="0"
       onChange={(e) => onChange(e.target.value)}
       className={cellClass}
     />
@@ -211,7 +212,8 @@ function SharedField({
           inputMode="decimal"
           min="0"
           step="any"
-          value={value}
+          value={value === 0 ? "" : value}
+          placeholder="0"
           onChange={(e) => onChange(e.target.value)}
           className="w-full rounded-xl border border-slate-300 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100 px-3.5 py-3 pr-14 text-base outline-none transition focus:border-orange-500 focus:ring-2 focus:ring-orange-100"
         />
