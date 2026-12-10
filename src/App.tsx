@@ -534,13 +534,13 @@ export default function App() {
             </div>
 
             {/* Distance */}
-            <Field label={`Distance (${unit})`} icon={<Ruler className="w-4 h-4" />}>
+            <Field label="Distance" icon={<Ruler className="w-4 h-4" />}>
               <input
                 type="text"
                 inputMode="decimal"
                 value={form.distance}
                 onChange={(e) => update("distance", cleanNumber(e.target.value))}
-                placeholder={unit === "miles" ? "Distance in miles" : "Distance in kilometers"}
+                placeholder="Enter distance"
                 enterKeyHint="next"
                 className={inputClass}
               />
