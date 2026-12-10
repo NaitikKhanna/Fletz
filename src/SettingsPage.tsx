@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { AppSettings, saveAppSettings } from "./appSettings";
 import { COUNTRY_PRESETS, CURRENCIES, CurrencyCode, presetFor } from "./region";
-
+import { loadRates, saveRates } from "./rates";
 type Props = {
   settings: AppSettings;
   onChange: (next: AppSettings) => void;
@@ -78,40 +78,71 @@ export default function SettingsPage({ settings, onChange, section }: Props) {
 
   // Picking a country sets currency, units, tax label, phone code and date format at once
   function setCountry(country: string) {
-    const p = presetFor(country);
-    if (!p) return;
-    persist({
-      ...settings,
-      region: {
-        ...region,
-        country,
-        currency: p.currency,
-        distanceUnit: p.distanceUnit,
-        weightUnit: p.weightUnit,
-        taxLabel: p.taxLabel,
-        phoneCode: p.phoneCode,
-        dateFormat: p.dateFormat,
-      },
-    });
+  const p = presetFor(country);
+  if (!p) return;
+
+  // 1. Update region (including truck list from the preset)
+  const next: AppSettings = {
+    ...settings,
+    region: {
+      ...region,
+      country,
+      currency: p.currency,
+      distanceUnit: p.distanceUnit,
+      weightUnit: p.weightUnit,
+      taxLabel: p.taxLabel,
+      phoneCode: p.phoneCode,
+      dateFormat: p.dateFormat,
+      trucks: p.trucks, // ← this was missing
+    },
+  };
+  persist(next);
+
+  // 2. Sync the new truck list into rates so Calculator updates immediately
+  const current = loadRates();
+  const trucks: Record<string, { ratePerKm: number; truckRent: number }> = {};
+  for (const t of p.trucks) {
+    trucks[t] = current.trucks[t] ?? { ratePerKm: 0, truckRent: 0 };
   }
+  saveRates({
+    ...current,
+    truckTypes: p.trucks,
+    trucks,
+    taxPercent: p.taxPercent ?? current.taxPercent,
+  });
+}
 
   function setRegion(patch: Partial<AppSettings["region"]>) {
     persist({ ...settings, region: { ...region, ...patch } });
   }
 
-  function addTruck(name: string) {
-    const t = name.trim();
-    if (!t) return;
-    // Region defaults for the new truck's rates live in My price rates; here we only track the list
-    const next = [...new Set([...region.trucks, t])];
-    setRegion({ trucks: next });
-    setNewTruck("");
+ function syncTrucksToRates(nextTrucks: string[]) {
+  const current = loadRates();
+  const trucks: Record<string, { ratePerKm: number; truckRent: number }> = {};
+  for (const t of nextTrucks) {
+    trucks[t] = current.trucks[t] ?? { ratePerKm: 0, truckRent: 0 };
   }
+  saveRates({
+    ...current,
+    truckTypes: nextTrucks,
+    trucks,
+  });
+}
 
-  function removeTruck(name: string) {
-    setRegion({ trucks: region.trucks.filter((t) => t !== name) });
-  }
+function addTruck(name: string) {
+  const t = name.trim();
+  if (!t) return;
+  const next = [...new Set([...region.trucks, t])];
+  setRegion({ trucks: next });
+  syncTrucksToRates(next);
+  setNewTruck("");
+}
 
+function removeTruck(name: string) {
+  const next = region.trucks.filter((t) => t !== name);
+  setRegion({ trucks: next });
+  syncTrucksToRates(next);
+}
   return (
     <main className="max-w-2xl mx-auto px-4 py-6 pb-40 sm:pb-32">
       <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-5 sm:p-6 space-y-6">

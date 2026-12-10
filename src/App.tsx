@@ -360,6 +360,7 @@ export default function App() {
               taxLabel: p.taxLabel,
               phoneCode: p.phoneCode,
               dateFormat: p.dateFormat,
+              trucks: p.trucks,
             },
           };
           setAppSettings(next);
@@ -579,6 +580,7 @@ export default function App() {
                   );
                 })}
               </div>
+              <p className="mt-2 text-xs text-slate-400">If your desired truck type is not here, You can add one from Settings → Region.</p>
             </Field>
 
             {/* Carrier rate (optional) */}
@@ -813,6 +815,7 @@ export default function App() {
           onChange={(next) => {
             setAppSettings(next);
             applyTheme(next.theme);
+            setRates(loadRates());
           }}
           onRatesSaved={() => setRates(loadRates())}
         />
