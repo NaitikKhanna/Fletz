@@ -1,3 +1,4 @@
+import { store } from "./store";
 export type ProspectStatus = "New" | "Contacted" | "Replied" | "Quoted" | "Won" | "Lost";
 
 export const STATUSES: ProspectStatus[] = ["New", "Contacted", "Replied", "Quoted", "Won", "Lost"];
@@ -17,7 +18,7 @@ const KEY = "fletz.prospects";
 
 export function loadProspects(): Prospect[] {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = store.getItem(KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -27,5 +28,5 @@ export function loadProspects(): Prospect[] {
 }
 
 export function saveProspects(list: Prospect[]) {
-  localStorage.setItem(KEY, JSON.stringify(list));
+  store.setItem(KEY, JSON.stringify(list));
 }

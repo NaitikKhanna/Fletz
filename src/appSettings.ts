@@ -1,3 +1,4 @@
+import { store } from "./store";
 import type { CurrencyCode, RegionSettings } from "./region";
 import {
   COUNTRY_PRESETS,
@@ -60,7 +61,7 @@ function withShortcuts(s: AppSettings): AppSettingsView {
 
 export function loadAppSettings(): AppSettingsView {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = store.getItem(STORAGE_KEY);
     if (!raw) return withShortcuts(DEFAULT_APP_SETTINGS);
     const parsed = JSON.parse(raw) as Partial<AppSettings>;
     const region = (parsed.region ?? {}) as Partial<RegionSettings>;
@@ -90,7 +91,7 @@ export function loadAppSettings(): AppSettingsView {
 
 export function saveAppSettings(settings: AppSettings) {
   const { theme, companyName, logoDataUrl, region } = settings;
-  localStorage.setItem(
+  store.setItem(
     STORAGE_KEY,
     JSON.stringify({ theme, companyName, logoDataUrl, region })
   );

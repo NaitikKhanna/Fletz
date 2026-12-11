@@ -1,3 +1,4 @@
+import { store } from "./store";
 export type QuoteStatus = "Draft" | "Sent" | "Accepted" | "Rejected" | "Expired";
 
 export const QUOTE_STATUSES: QuoteStatus[] = ["Draft", "Sent", "Accepted", "Rejected", "Expired"];
@@ -43,7 +44,7 @@ function nextQuoteNumber(existing: SavedQuote[]): string {
 
 export function loadSavedQuotes(): SavedQuote[] {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = store.getItem(KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -59,15 +60,15 @@ export function addSavedQuote(q: SavedQuote) {
     number: q.number || nextQuoteNumber(list),
     status: q.status || "Draft",
   };
-  localStorage.setItem(KEY, JSON.stringify([full, ...list]));
+  store.setItem(KEY, JSON.stringify([full, ...list]));
 }
 
 export function updateSavedQuote(id: string, patch: Partial<SavedQuote>) {
   const list = loadSavedQuotes().map((q) => (q.id === id ? { ...q, ...patch } : q));
-  localStorage.setItem(KEY, JSON.stringify(list));
+  store.setItem(KEY, JSON.stringify(list));
 }
 
 export function deleteSavedQuote(id: string) {
   const list = loadSavedQuotes().filter((q) => q.id !== id);
-  localStorage.setItem(KEY, JSON.stringify(list));
+  store.setItem(KEY, JSON.stringify(list));
 }

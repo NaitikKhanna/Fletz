@@ -1,6 +1,6 @@
 import { updateSavedQuote } from "./savedQuotes";
 import type { SavedQuote } from "./savedQuotes";
-
+import { store } from "./store";
 export type BookingStatus = "Pending" | "Confirmed" | "In Progress" | "Delivered" | "Cancelled";
 
 export const BOOKING_STATUSES: BookingStatus[] = [
@@ -49,13 +49,13 @@ const COUNTER_KEY = "fletz.bookingCounter";
 function nextBookingNumber(): string {
   let n = 0;
   try {
-    n = parseInt(localStorage.getItem(COUNTER_KEY) || "0", 10) || 0;
+    n = parseInt(store.getItem(COUNTER_KEY) || "0", 10) || 0;
   } catch {
     n = 0;
   }
   n += 1;
   try {
-    localStorage.setItem(COUNTER_KEY, String(n));
+    store.setItem(COUNTER_KEY, String(n));
   } catch {
     // storage unavailable
   }
@@ -64,7 +64,7 @@ function nextBookingNumber(): string {
 
 export function loadBookings(): Booking[] {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = store.getItem(KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -74,7 +74,7 @@ export function loadBookings(): Booking[] {
 }
 
 export function saveBookings(list: Booking[]) {
-  localStorage.setItem(KEY, JSON.stringify(list));
+  store.setItem(KEY, JSON.stringify(list));
 }
 
 export function addBooking(data: NewBooking): Booking {

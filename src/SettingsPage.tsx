@@ -20,7 +20,7 @@ import {
 import { AppSettings, saveAppSettings } from "./appSettings";
 import { COUNTRY_PRESETS, CURRENCIES, CurrencyCode, presetFor } from "./region";
 import { loadRates, saveRates } from "./rates";
-
+import { AccountCard } from "./AccountUI";
 type Props = {
   settings: AppSettings;
   onChange: (next: AppSettings) => void;
@@ -311,6 +311,7 @@ export default function SettingsPage({ settings, onChange, section }: Props) {
         )}
         {section === "general" && (
           <>
+          <AccountCard />
             {/* Appearance */}
             <Section icon={<Sun className="w-4 h-4" />} title="Appearance">
               <div className="flex gap-2">

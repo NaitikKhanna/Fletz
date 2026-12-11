@@ -1,3 +1,4 @@
+import { store } from "./store";
 export type TruckRates = {
   ratePerKm: number;
   truckRent: number;
@@ -42,7 +43,7 @@ function sanitizeTruckRates(value: unknown): TruckRates | null {
 
 export function loadRates(): Rates {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = store.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_RATES;
     const parsed = JSON.parse(raw) as {
       truckTypes?: unknown;
@@ -100,9 +101,9 @@ export function loadRates(): Rates {
 }
 
 export function saveRates(rates: Rates) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(rates));
+  store.setItem(STORAGE_KEY, JSON.stringify(rates));
 }
 
 export function clearRates() {
-  localStorage.removeItem(STORAGE_KEY);
+  store.removeItem(STORAGE_KEY);
 }

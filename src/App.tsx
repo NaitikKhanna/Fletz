@@ -30,7 +30,7 @@ import RegionPicker from "./RegionPicker";
 import QuotesPage from "./QuotesPage";
 import { addSavedQuote, updateSavedQuote, loadSavedQuotes } from "./savedQuotes";
 import AnimatedNumber from "./AnimatedNumber";
-
+import { useAuth } from "./auth";
 type View = "calc" | "lanes" | "quotes" | "records" | "settings";
 
 const EMPTY_FORM = {
@@ -75,9 +75,11 @@ const SIDEBAR_GROUPS: { label: string; ids: View[] }[] = [
   { label: "Menu", ids: ["calc", "lanes", "quotes", "records"] },
 ];
 const MOBILE_MAIN: View[] = ["calc", "lanes", "quotes", "records"];
-
 export default function App() {
   const [view, setView] = useState<View>("calc");
+  const { enabled, user, openAuth } = useAuth();
+  // Sign-up reminder on Saved Quotes: dismiss lasts until the app is closed and reopened
+  const [nudgeHidden, setNudgeHidden] = useState(false);
   const [recordsTab, setRecordsTab] = useState<RecordsTab>("bookings");
   const viewBeforeSettings = useRef<View>("calc");
 
@@ -291,14 +293,14 @@ export default function App() {
     ensureCustomer(form.customerName);
     setUnseenQuotes((n) => n + 1);
     setToast({
-      message: "Quote saved",
-      actionLabel: "Tap to preview",
-      onAction: () => {
-        setFocusQuoteId(savedId);
-        setView("quotes");
-        setToast(null);
-      },
-    });
+        message: "Quote saved",
+        actionLabel: "Tap to preview",
+        onAction: () => {
+          setFocusQuoteId(savedId);
+          setView("quotes");
+          setToast(null);
+        },
+      });
     setTimeout(() => {
       resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       setHighlight(true);
@@ -342,7 +344,11 @@ export default function App() {
 
   const brandTitle = "Fletz";
 
-  // First open: one short screen to pick a country before anything else
+ // Saved customer names, suggested while typing the customer name
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  
+  const customerNames = useMemo(() => loadCustomers().map((c) => c.name), [view]);
+   // First open: one short screen to pick a country before anything else
   if (region.country === "") {
     return (
       <RegionPicker
@@ -386,9 +392,7 @@ export default function App() {
     );
   }
 
-  // Saved customer names, suggested while typing the customer name
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const customerNames = useMemo(() => loadCustomers().map((c) => c.name), [view]);
+  
 
   const segments = quote
     ? [
@@ -426,6 +430,14 @@ export default function App() {
               </p>
             </div>
           </button>
+                    {enabled && !user && (
+            <button
+              onClick={openAuth}
+              className="rounded-xl border border-orange-500 px-3.5 py-2 text-sm font-semibold text-orange-600 dark:text-orange-300 hover:bg-orange-50 dark:hover:bg-orange-500/10 active:scale-95"
+            >
+              Sign up
+            </button>
+          )}
           <button
             onClick={toggleSettings}
             aria-label="Settings"
@@ -441,7 +453,7 @@ export default function App() {
         </div>
 
       </header>
-
+      
       <div className="sm:flex">
         {/* Sidebar (desktop) */}
         <aside className="hidden sm:block w-56 shrink-0 sticky top-[73px] self-start h-[calc(100vh-73px)] overflow-y-auto border-r border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-4">
@@ -798,6 +810,28 @@ export default function App() {
         </main>
       )}
 
+           {view === "quotes" && enabled && !user && !nudgeHidden && loadSavedQuotes().length > 0 && (
+        <div className="max-w-2xl mx-auto px-4 pt-4 animate-[bannerDrop_0.35s_ease-out]">
+          <div className="flex items-center gap-3 rounded-2xl border border-orange-200 dark:border-orange-500/30 bg-orange-50 dark:bg-orange-500/10 px-4 py-3">
+            <p className="flex-1 text-sm text-slate-700 dark:text-slate-200">
+              Want to keep these quotes safe? Sign up to back them up.
+            </p>
+            <button
+              onClick={openAuth}
+              className="shrink-0 rounded-lg bg-orange-500 px-3 py-1.5 text-sm font-semibold text-white active:scale-95"
+            >
+              Sign up
+            </button>
+            <button
+              onClick={() => setNudgeHidden(true)}
+              aria-label="Dismiss"
+              className="shrink-0 text-slate-400 hover:text-slate-600 px-1 text-lg leading-none"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
       {view === "quotes" && (
         <QuotesPage
           onGoToBookings={() => {
@@ -860,7 +894,7 @@ export default function App() {
 
       <style>{`
         @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-        @keyframes drive { 0% { left: 3%; opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } 100% { left: 90%; opacity: 0; } }
+        @keyframes bannerDrop { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
       `}</style>
     </div>
   );

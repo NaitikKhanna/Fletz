@@ -1,5 +1,5 @@
 import type { Booking } from "./bookings";
-
+import { store } from "./store";
 export type InvoiceStatus = "Draft" | "Sent" | "Partially paid" | "Paid" | "Overdue";
 
 export type InvoiceItem = {
@@ -54,7 +54,7 @@ export const PAYMENT_METHODS = ["UPI", "Bank transfer", "Cash", "Card", "Other"]
 
 export function loadInvoices(): Invoice[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = store.getItem(STORAGE_KEY);
     return raw ? (JSON.parse(raw) as Invoice[]) : [];
   } catch {
     return [];
@@ -62,7 +62,7 @@ export function loadInvoices(): Invoice[] {
 }
 
 export function saveInvoices(invoices: Invoice[]) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(invoices));
+  store.setItem(STORAGE_KEY, JSON.stringify(invoices));
 }
 
 function nextInvoiceNumber(invoices: Invoice[]) {

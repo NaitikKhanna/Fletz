@@ -1,3 +1,4 @@
+import { store } from "./store";
 export type LaneRate = {
   id: string;
   from: string;
@@ -17,7 +18,7 @@ export function todayStr(): string {
 
 export function loadLaneRates(): LaneRate[] {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = store.getItem(KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -27,7 +28,7 @@ export function loadLaneRates(): LaneRate[] {
 }
 
 export function saveLaneRates(list: LaneRate[]) {
-  localStorage.setItem(KEY, JSON.stringify(list));
+  store.setItem(KEY, JSON.stringify(list));
 }
 
 export function addLaneRates(rows: Omit<LaneRate, "id">[]) {

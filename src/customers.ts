@@ -1,3 +1,4 @@
+import { store } from "./store";
 export type Customer = {
   id: string;
   name: string;
@@ -13,7 +14,7 @@ const KEY = "fletz.customers";
 
 export function loadCustomers(): Customer[] {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = store.getItem(KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed : [];
@@ -23,7 +24,7 @@ export function loadCustomers(): Customer[] {
 }
 
 export function saveCustomers(list: Customer[]) {
-  localStorage.setItem(KEY, JSON.stringify(list));
+  store.setItem(KEY, JSON.stringify(list));
 }
 
 // Adds a customer (name only) if no customer with this name exists yet
