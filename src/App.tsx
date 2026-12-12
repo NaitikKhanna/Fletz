@@ -324,15 +324,23 @@ export default function App() {
     const q = loadSavedQuotes().find((x) => x.id === id);
     if (q && (q.status ?? "Draft") === "Draft") {
       updateSavedQuote(id, { status: "Sent" });
+    }
+    // Keep a copy so Undo can bring the page back, then clear it after a short pause
+    const saved = { form, price, quote };
+    window.setTimeout(() => {
+      reset();
       setToast({
-        message: "Quote marked as Sent",
+        message: "Quote sent. Calculator cleared",
         actionLabel: "Undo",
         onAction: () => {
-          updateSavedQuote(id, { status: "Draft" });
+          lastSavedId.current = id;
+          setForm(saved.form);
+          setPrice(saved.price);
+          setQuote(saved.quote);
           setToast(null);
         },
       });
-    }
+    }, 1500);
   }
 
   function reset() {
@@ -340,6 +348,7 @@ export default function App() {
     setForm(EMPTY_FORM);
     setPrice(null);
     setQuote(null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   const brandTitle = "Fletz";
@@ -806,6 +815,15 @@ export default function App() {
               dateFormat={region.dateFormat}
             />
             </div>
+          )}
+
+          {price != null && quote != null && (
+            <button
+              onClick={reset}
+              className="mt-4 w-full rounded-xl border-2 border-orange-500 py-3.5 text-base font-semibold text-orange-600 dark:text-orange-300 transition hover:bg-orange-50 dark:hover:bg-orange-500/10 active:scale-[0.99]"
+            >
+              Start new quote
+            </button>
           )}
         </main>
       )}
