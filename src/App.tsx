@@ -101,6 +101,7 @@ export default function App() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [price, setPrice] = useState<number | null>(null);
   // After Calculate the form folds away; Edit brings it back
+    const [showBreakdown, setShowBreakdown] = useState(false);
   const [editing, setEditing] = useState(false);
   const [quote, setQuote] = useState<{
     charges: ChargeLine[];
@@ -246,6 +247,12 @@ export default function App() {
 
   // Calculate button: shows the price and saves the quote automatically
   function calculate() {
+        const carrierGiven = parseFloat(form.carrierRate) > 0;
+    if (!carrierGiven && (rates.trucks[form.truckType]?.ratePerKm ?? 0) <= 0) {
+      setError(`Set the rate for ${form.truckType} first (Settings → My price rates)`);
+      setPrice(null);
+      return;
+    }
     const q = buildQuote();
     if (!q || volume == null) {
       setError("Please fill all fields");
@@ -305,8 +312,7 @@ export default function App() {
         },
       });
     setTimeout(() => {
-      resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-      setHighlight(true);
+      window.scrollTo({ top: 0, behavior: "smooth" });
       if (highlightTimer.current) window.clearTimeout(highlightTimer.current);
       highlightTimer.current = window.setTimeout(() => setHighlight(false), 2000);
     }, 50);
@@ -503,7 +509,7 @@ export default function App() {
         <div className="flex-1 min-w-0">
       <div key={view} className="animate-[fadeIn_0.3s_ease-out]">
       {view === "calc" && (
-        <main className="max-w-2xl mx-auto px-4 py-6 pb-40 sm:pb-32">
+        <main className="max-w-2xl mx-auto px-4 py-6 pb-40 sm:pb-32 flex flex-col">
           {showForm && (
           <div
             className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-5 sm:p-6 space-y-5"
@@ -601,7 +607,7 @@ export default function App() {
                       />
                       <div className="text-sm font-semibold">{t}</div>
                       <div className="text-xs text-slate-500 dark:text-slate-400">
-                        {fmt(rate)}/{unit}
+                       {rate > 0 ? `${fmt(rate)}/${unit}` : <span className="font-medium text-orange-600 dark:text-orange-400">Rate not set</span>}
                       </div>
                     </button>
                   );
@@ -711,7 +717,16 @@ export default function App() {
             {error && (
               <div className="flex items-center gap-2 rounded-xl bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/30 px-4 py-3 text-sm text-red-700 dark:text-red-400">
                 <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
-                {error}
+                                <span className="flex-1">{error}</span>
+                {error.startsWith("Set the rate") && (
+                  <button
+                    type="button"
+                    onClick={() => setView("settings")}
+                    className="shrink-0 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white active:scale-95"
+                  >
+                    Open Settings
+                  </button>
+                )}
               </div>
             )}
 
@@ -733,12 +748,19 @@ export default function App() {
             </div>
           </div>
           )}
-
+                  {showResult && (
+            <button
+              onClick={() => setShowBreakdown((s) => !s)}
+              className="order-2 mt-4 w-full rounded-xl border border-slate-300 dark:border-slate-600 py-3 text-sm font-semibold text-slate-600 dark:text-slate-300 transition hover:bg-slate-100 dark:hover:bg-slate-800"
+            >
+              {showBreakdown ? "Hide" : "Show"} my costs and margin (private)
+            </button>
+          )}
           {/* Price breakdown */}
-          {showResult && quote != null && price != null && (
+          {showResult && showBreakdown && quote != null && price != null && (
             <div
               ref={resultRef}
-              className={`mt-5 rounded-2xl bg-gradient-to-br from-slate-900 to-slate-800 text-white p-6 shadow-md animate-[fadeIn_0.3s_ease-out] transition-all duration-500 scroll-mt-24 ${
+              className={`order-2 mt-5 rounded-2xl bg-gradient-to-br from-slate-900 to-slate-800 text-white p-6 shadow-md animate-[fadeIn_0.3s_ease-out] transition-all duration-500 scroll-mt-24 ${
                 highlight ? "ring-4 ring-orange-400 ring-offset-2 ring-offset-slate-50 dark:ring-offset-slate-950" : ""
               }`}
             >
@@ -793,7 +815,7 @@ export default function App() {
 
           {/* Quote card with share actions */}
           {showResult && quote != null && price != null && volume != null && (
-            <div
+               <div className="order-1"
               onClickCapture={(e) => {
                 const el = (e.target as HTMLElement).closest("button, a");
                 if (el && /whatsapp|share/i.test(el.textContent || "")) markLastSent();
@@ -825,7 +847,7 @@ export default function App() {
           )}
 
           {showResult && (
-            <div className="mt-4 space-y-3">
+            <div className="order-3 mt-4 space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <button
                   onClick={() => {
