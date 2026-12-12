@@ -100,6 +100,8 @@ export default function App() {
   const unit = region.distanceUnit;
   const [form, setForm] = useState(EMPTY_FORM);
   const [price, setPrice] = useState<number | null>(null);
+  // After Calculate the form folds away; Edit brings it back
+  const [editing, setEditing] = useState(false);
   const [quote, setQuote] = useState<{
     charges: ChargeLine[];
     customerCharges: ChargeLine[];
@@ -251,6 +253,7 @@ export default function App() {
       return;
     }
     setError(null);
+    setEditing(false);
     const { customerCharges: charges, taxAmount, total } = q;
     setQuote(q);
     setPrice(total);
@@ -325,22 +328,14 @@ export default function App() {
     if (q && (q.status ?? "Draft") === "Draft") {
       updateSavedQuote(id, { status: "Sent" });
     }
-    // Keep a copy so Undo can bring the page back, then clear it after a short pause
-    const saved = { form, price, quote };
-    window.setTimeout(() => {
-      reset();
-      setToast({
-        message: "Quote sent. Calculator cleared",
-        actionLabel: "Undo",
-        onAction: () => {
-          lastSavedId.current = id;
-          setForm(saved.form);
-          setPrice(saved.price);
-          setQuote(saved.quote);
-          setToast(null);
-        },
-      });
-    }, 1500);
+    setToast({
+      message: "Quote sent",
+      actionLabel: "New quote",
+      onAction: () => {
+        reset();
+        setToast(null);
+      },
+    });
   }
 
   function reset() {
@@ -348,7 +343,15 @@ export default function App() {
     setForm(EMPTY_FORM);
     setPrice(null);
     setQuote(null);
+    setEditing(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  // New quote that keeps the customer and truck type (quick repeat quotes)
+  function newForSameCustomer() {
+    const keep = { customerName: form.customerName, truckType: form.truckType };
+    reset();
+    setForm({ ...EMPTY_FORM, ...keep });
   }
 
   const brandTitle = "Fletz";
@@ -412,6 +415,8 @@ export default function App() {
           : []),
       ]
     : [];
+  const showForm = price == null || quote == null || editing;
+  const showResult = price != null && quote != null && !editing;
   const segTotal = segments.reduce((sum, x) => sum + x.amount, 0);
   const marginIdx = quote ? quote.charges.length : 0;
   const taxIdx = marginIdx + (rates.marginPercent > 0 ? 1 : 0);
@@ -499,6 +504,7 @@ export default function App() {
       <div key={view} className="animate-[fadeIn_0.3s_ease-out]">
       {view === "calc" && (
         <main className="max-w-2xl mx-auto px-4 py-6 pb-40 sm:pb-32">
+          {showForm && (
           <div
             className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-5 sm:p-6 space-y-5"
             onKeyDown={(e) => {
@@ -726,9 +732,10 @@ export default function App() {
               </button>
             </div>
           </div>
+          )}
 
           {/* Price breakdown */}
-          {price != null && quote != null && (
+          {showResult && quote != null && price != null && (
             <div
               ref={resultRef}
               className={`mt-5 rounded-2xl bg-gradient-to-br from-slate-900 to-slate-800 text-white p-6 shadow-md animate-[fadeIn_0.3s_ease-out] transition-all duration-500 scroll-mt-24 ${
@@ -785,7 +792,7 @@ export default function App() {
           )}
 
           {/* Quote card with share actions */}
-          {price != null && quote != null && volume != null && (
+          {showResult && quote != null && price != null && volume != null && (
             <div
               onClickCapture={(e) => {
                 const el = (e.target as HTMLElement).closest("button, a");
@@ -817,13 +824,32 @@ export default function App() {
             </div>
           )}
 
-          {price != null && quote != null && (
-            <button
-              onClick={reset}
-              className="mt-4 w-full rounded-xl border-2 border-orange-500 py-3.5 text-base font-semibold text-orange-600 dark:text-orange-300 transition hover:bg-orange-50 dark:hover:bg-orange-500/10 active:scale-[0.99]"
-            >
-              Start new quote
-            </button>
+          {showResult && (
+            <div className="mt-4 space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  onClick={() => {
+                    setEditing(true);
+                    window.scrollTo({ top: 0, behavior: "smooth" });
+                  }}
+                  className="rounded-xl border border-slate-300 dark:border-slate-600 py-3.5 text-base font-semibold text-slate-700 dark:text-slate-200 transition hover:bg-slate-100 dark:hover:bg-slate-800 active:scale-[0.99]"
+                >
+                  Edit
+                </button>
+                <button
+                  onClick={reset}
+                  className="rounded-xl bg-orange-500 py-3.5 text-base font-semibold text-white shadow-sm transition hover:bg-orange-600 active:scale-[0.99]"
+                >
+                  New quote
+                </button>
+              </div>
+              <button
+                onClick={newForSameCustomer}
+                className="w-full rounded-xl border-2 border-orange-500 py-3 text-sm font-semibold text-orange-600 dark:text-orange-300 transition hover:bg-orange-50 dark:hover:bg-orange-500/10 active:scale-[0.99]"
+              >
+                New quote, same customer
+              </button>
+            </div>
           )}
         </main>
       )}
