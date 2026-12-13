@@ -12,6 +12,9 @@ export type AppSettings = {
   theme: "light" | "dark";
   companyName: string;
   logoDataUrl: string | null;
+    gstNumber: string;
+  terms: string;
+  validityDays: number;
   region: RegionSettings & { trucks: string[] };
 };
 
@@ -31,6 +34,9 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   theme: "light",
   companyName: "",
   logoDataUrl: null,
+    gstNumber: "",
+  terms: "",
+  validityDays: 7,
   region: {
     country: "",
     trucks: [],
@@ -69,6 +75,9 @@ export function loadAppSettings(): AppSettingsView {
       theme: parsed.theme === "dark" ? "dark" : "light",
       companyName: typeof parsed.companyName === "string" ? parsed.companyName : "",
       logoDataUrl: typeof parsed.logoDataUrl === "string" ? parsed.logoDataUrl : null,
+            gstNumber: typeof parsed.gstNumber === "string" ? parsed.gstNumber : "",
+      terms: typeof parsed.terms === "string" ? parsed.terms : "",
+      validityDays: typeof parsed.validityDays === "number" ? parsed.validityDays : 7,
       region: {
         country: typeof region.country === "string" ? region.country : "",
         currency: (region.currency as CurrencyCode) || "INR",
@@ -90,10 +99,10 @@ export function loadAppSettings(): AppSettingsView {
 }
 
 export function saveAppSettings(settings: AppSettings) {
-  const { theme, companyName, logoDataUrl, region } = settings;
+   const { theme, companyName, logoDataUrl, region, gstNumber, terms, validityDays } = settings;
   store.setItem(
     STORAGE_KEY,
-    JSON.stringify({ theme, companyName, logoDataUrl, region })
+    JSON.stringify({ theme, companyName, logoDataUrl, region, gstNumber, terms, validityDays })
   );
 }
 

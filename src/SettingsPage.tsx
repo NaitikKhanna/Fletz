@@ -350,6 +350,41 @@ export default function SettingsPage({ settings, onChange, section }: Props) {
                 className={input}
               />
             </Section>
+            
+            {/* Tax number */}
+            <Section icon={<Percent className="w-4 h-4" />} title={`${settings.region.taxLabel || "GST"} number`}>
+              <input
+                type="text"
+                value={settings.gstNumber}
+                onChange={(e) => persist({ ...settings, gstNumber: e.target.value })}
+                placeholder="Shown on your quotes"
+                className={input}
+              />
+            </Section>
+
+            {/* Quote validity */}
+            <Section icon={<CalendarDays className="w-4 h-4" />} title="Quote valid for (days)">
+              <input
+                type="number"
+                inputMode="numeric"
+                min="0"
+                value={settings.validityDays || ""}
+                onChange={(e) => persist({ ...settings, validityDays: Math.max(0, parseInt(e.target.value, 10) || 0) })}
+                placeholder="7"
+                className={input}
+              />
+            </Section>
+
+            {/* Terms and conditions */}
+            <Section icon={<Building2 className="w-4 h-4" />} title="Terms & conditions">
+              <textarea
+                rows={5}
+                value={settings.terms}
+                onChange={(e) => persist({ ...settings, terms: e.target.value })}
+                placeholder="Shown at the bottom of your PDF quote. Example: Payment within 7 days of delivery."
+                className={input}
+              />
+            </Section>
 
             {/* Company logo */}
             <Section icon={<ImagePlus className="w-4 h-4" />} title="Company logo">

@@ -8,12 +8,14 @@ export default function SettingsHub({
   settings,
   onChange,
   onRatesSaved,
+  initialPart = "general",
 }: {
   settings: AppSettings;
   onChange: (next: AppSettings) => void;
   onRatesSaved: () => void;
+    initialPart?: "general" | "region" | "rates";
 }) {
-  const [part, setPart] = useState<"general" | "region" | "rates">("general");
+   const [part, setPart] = useState<"general" | "region" | "rates">(initialPart);
   const chips: { id: "general" | "region" | "rates"; label: string }[] = [
     { id: "general", label: "General" },
     { id: "region", label: "Region" },

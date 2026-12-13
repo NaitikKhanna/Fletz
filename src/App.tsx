@@ -89,8 +89,18 @@ export default function App() {
       setView(viewBeforeSettings.current);
     } else {
       viewBeforeSettings.current = view;
+            cameFromPrompt.current = false;
+      setRatesPart("general");
       setView("settings");
     }
+  }
+  
+  // From "Set my rate" / the red banner: open Settings on My price rates
+  function goToRates() {
+    cameFromPrompt.current = true;
+    setRatesPart("rates");
+    viewBeforeSettings.current = "calc";
+    setView("settings");
   }
   const [rates, setRates] = useState<Rates>(loadRates);
   const [appSettings, setAppSettings] = useState<AppSettings>(loadAppSettings);
@@ -101,7 +111,11 @@ export default function App() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [price, setPrice] = useState<number | null>(null);
   // After Calculate the form folds away; Edit brings it back
-    const [showBreakdown, setShowBreakdown] = useState(false);
+  const [showBreakdown, setShowBreakdown] = useState(false);
+  const [ratesPart, setRatesPart] = useState<"general" | "region" | "rates">("general");
+  const cameFromPrompt = useRef(false);
+  const [flip, setFlip] = useState(false);
+  const [quoteNumber, setQuoteNumber] = useState("");
   const [editing, setEditing] = useState(false);
   const [quote, setQuote] = useState<{
     charges: ChargeLine[];
@@ -145,6 +159,11 @@ export default function App() {
   useEffect(() => {
     if (view === "quotes") setUnseenQuotes(0);
     else setFocusQuoteId(null);
+  }, [view]);
+  
+  // The flip animation is only for the redirect back to the Calculator
+  useEffect(() => {
+    if (view !== "calc") setFlip(false);
   }, [view]);
 
   // Forget the pre-filled rate request once the user leaves Lane Rates
@@ -298,9 +317,12 @@ export default function App() {
         currency: region.currency,
         distanceUnit: unit,
         dateFormat: region.dateFormat,
+        gstNumber: appSettings.gstNumber,
+        validityDays: appSettings.validityDays,
       }),
     });
     ensureCustomer(form.customerName);
+    setQuoteNumber((loadSavedQuotes().find((x) => x.id === savedId) as { number?: string } | undefined)?.number ?? "");
     setUnseenQuotes((n) => n + 1);
     setToast({
         message: "Quote saved",
@@ -507,7 +529,7 @@ export default function App() {
         </aside>
 
         <div className="flex-1 min-w-0">
-      <div key={view} className="animate-[fadeIn_0.3s_ease-out]">
+      <div key={view} className={flip ? "animate-[flipIn_0.6s_ease-out]" : "animate-[fadeIn_0.3s_ease-out]"}>
       {view === "calc" && (
         <main className="max-w-2xl mx-auto px-4 py-6 pb-40 sm:pb-32 flex flex-col">
           {showForm && (
@@ -607,7 +629,23 @@ export default function App() {
                       />
                       <div className="text-sm font-semibold">{t}</div>
                       <div className="text-xs text-slate-500 dark:text-slate-400">
-                       {rate > 0 ? `${fmt(rate)}/${unit}` : <span className="font-medium text-orange-600 dark:text-orange-400">Rate not set</span>}
+                                               {rate > 0 ? (
+                          `${fmt(rate)}/${unit}`
+                        ) : (
+                          <>
+                            <span className="font-medium text-orange-600 dark:text-orange-400">Rate not set</span>
+                            <span
+                              role="link"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                goToRates();
+                              }}
+                              className="block text-[11px] font-semibold text-sky-600 dark:text-sky-400 underline underline-offset-2"
+                            >
+                              Set my rate
+                            </span>
+                          </>
+                        )}
                       </div>
                     </button>
                   );
@@ -721,7 +759,7 @@ export default function App() {
                 {error.startsWith("Set the rate") && (
                   <button
                     type="button"
-                    onClick={() => setView("settings")}
+                    onClick={goToRates}
                     className="shrink-0 rounded-lg bg-red-600 px-3 py-1.5 text-xs font-semibold text-white active:scale-95"
                   >
                     Open Settings
@@ -842,6 +880,10 @@ export default function App() {
               currency={region.currency}
               distanceUnit={unit}
               dateFormat={region.dateFormat}
+              quoteNumber={quoteNumber}
+              gstNumber={appSettings.gstNumber}
+              terms={appSettings.terms}
+              validityDays={appSettings.validityDays}
             />
             </div>
           )}
@@ -911,13 +953,27 @@ export default function App() {
       {view === "lanes" && <LaneRatesPage prefill={requestPrefill} />}
       {view === "settings" && (
         <SettingsHub
+        initialPart={ratesPart}
           settings={appSettings}
           onChange={(next) => {
             setAppSettings(next);
             applyTheme(next.theme);
             setRates(loadRates());
           }}
-          onRatesSaved={() => setRates(loadRates())}
+                    onRatesSaved={() => {
+            const r = loadRates();
+            setRates(r);
+            const missing = r.truckTypes.filter((t) => !((r.trucks[t]?.ratePerKm ?? 0) > 0));
+            if (cameFromPrompt.current && r.truckTypes.length > 0) {
+              if (missing.length === 0) {
+                cameFromPrompt.current = false;
+                setFlip(true);
+                setView("calc");
+              } else {
+                setToast({ message: `Still need a rate for: ${missing.join(", ")}` });
+              }
+            }
+          }}
         />
       )}
       </div>
@@ -961,6 +1017,7 @@ export default function App() {
       <style>{`
         @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
         @keyframes bannerDrop { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes flipIn { from { opacity: 0; transform: perspective(800px) rotateY(-90deg); } to { opacity: 1; transform: perspective(800px) rotateY(0deg); } }
       `}</style>
     </div>
   );

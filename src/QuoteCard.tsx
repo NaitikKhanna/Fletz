@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import { Share2, MessageCircle, Copy, Check, FileText } from "lucide-react";
+import { Share2, MessageCircle, Copy, Check, FileText, Download } from "lucide-react";
 import { CurrencyCode, currencyShort, formatDate, formatMoney } from "./region";
-
+import { downloadQuotePdf } from "./quotePdf";
 export type ChargeLine = { label: string; amount: number };
 
-type QuoteInput = {
+export type QuoteInput = {
   companyName?: string;
   logoDataUrl?: string | null;
   quoteDate?: string;
@@ -25,6 +25,10 @@ type QuoteInput = {
   currency: CurrencyCode;
   distanceUnit: "km" | "miles";
   dateFormat: "dmy" | "mdy";
+    quoteNumber?: string;
+  gstNumber?: string;
+  terms?: string;
+  validityDays?: number;
 };
 
 export function buildQuoteText(p: QuoteInput) {
@@ -34,6 +38,7 @@ export function buildQuoteText(p: QuoteInput) {
   if (p.companyName && p.companyName.trim() !== "") {
     lines.push(p.companyName.trim());
   }
+    if (p.gstNumber && p.gstNumber.trim() !== "") lines.push(`${p.taxLabel} No: ${p.gstNumber.trim()}`);
   if (p.quoteDate) {
     lines.push(`Date: ${p.quoteDate}`);
   }
@@ -51,6 +56,7 @@ export function buildQuoteText(p: QuoteInput) {
     lines.push(`${p.taxLabel} (${p.taxPercent}%): ${money(p.taxAmount)}`);
   }
   lines.push(`Total price: ${money(p.totalPrice)}`);
+    if (p.validityDays && p.validityDays > 0) lines.push(`Valid for ${p.validityDays} days`);
   return lines.join("\n");
 }
 
@@ -84,6 +90,18 @@ export default function QuoteCard(props: QuoteInput) {
       /* cancelled */
     }
   }
+  
+  async function handlePdf() {
+    const validTill =
+      props.validityDays && props.validityDays > 0
+        ? formatDate(new Date(Date.now() + props.validityDays * 86400000), props.dateFormat)
+        : undefined;
+    try {
+      await downloadQuotePdf({ ...props, validTill });
+    } catch {
+      /* could not create the PDF */
+    }
+  }
 
   return (
     <div className="mt-5 rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden animate-[fadeIn_0.3s_ease-out]">
@@ -106,6 +124,11 @@ export default function QuoteCard(props: QuoteInput) {
           )}
           {props.quoteDate && (
             <span className="block text-xs text-slate-400">{props.quoteDate}</span>
+          )}
+                    {props.gstNumber && props.gstNumber.trim() !== "" && (
+            <span className="block text-xs text-slate-400">
+              {props.taxLabel} No: {props.gstNumber.trim()}
+            </span>
           )}
         </div>
         {props.companyName && props.companyName.trim() !== "" && (
@@ -142,6 +165,9 @@ export default function QuoteCard(props: QuoteInput) {
         <p className="pt-2 text-base font-semibold text-slate-900 border-t border-slate-200">
           Total price: {money(props.totalPrice)}
         </p>
+                {props.validityDays && props.validityDays > 0 ? (
+          <p className="text-xs text-slate-500">Valid for {props.validityDays} days</p>
+        ) : null}
       </div>
 
       {/* Action buttons */}
@@ -173,6 +199,13 @@ export default function QuoteCard(props: QuoteInput) {
             {copied ? "Copied" : "Copy quote"}
           </button>
         </div>
+                <button
+          onClick={handlePdf}
+          className="w-full inline-flex items-center justify-center gap-2 border border-slate-300 text-slate-700 font-semibold text-base py-3.5 rounded-xl transition hover:bg-slate-50 active:scale-[0.99]"
+        >
+          <Download className="w-5 h-5" />
+          Download PDF
+        </button>
       </div>
     </div>
   );

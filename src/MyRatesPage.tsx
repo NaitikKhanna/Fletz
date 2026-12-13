@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Save, RotateCcw, Check, Truck } from "lucide-react";
-import { Rates, DEFAULT_RATES, loadRates, saveRates, clearRates } from "./rates";
+import { Rates, DEFAULT_RATES, loadRates, saveRates } from "./rates";
 import { getTruckTypes, loadAppSettings } from "./appSettings";
-
+import { enterNext } from "./enterNext";
 type Props = {
   onSaved: () => void;
 };
@@ -22,7 +22,8 @@ export default function MyRatesPage({ onSaved }: Props) {
       ),
     };
   });
-  const [saved, setSaved] = useState(false);
+  const [savedTrucks, setSavedTrucks] = useState(false);
+  const [savedExtras, setSavedExtras] = useState(false);
 
   function updateTruck(
     truck: string,
@@ -40,7 +41,7 @@ export default function MyRatesPage({ onSaved }: Props) {
         },
       },
     }));
-    setSaved(false);
+    setSavedTrucks(false)
   }
 
   function updateShared(
@@ -49,25 +50,44 @@ export default function MyRatesPage({ onSaved }: Props) {
   ) {
     const n = parseFloat(value);
     setDraft((d) => ({ ...d, [key]: isNaN(n) ? 0 : n }));
-    setSaved(false);
+    setSavedTrucks(false);
   }
 
-  function save() {
-    saveRates(draft);
-    setSaved(true);
+    function saveTrucks() {
+    saveRates({ ...loadRates(), trucks: draft.trucks });
+    setSavedTrucks(true);
     onSaved();
   }
 
-  function resetToDefault() {
-    setDraft(DEFAULT_RATES);
-    clearRates();
-    setSaved(false);
+  function saveExtras() {
+    saveRates({
+      ...loadRates(),
+      ratePerCubicMeter: draft.ratePerCubicMeter,
+      driverCharge: draft.driverCharge,
+      marginPercent: draft.marginPercent,
+      minimumPrice: draft.minimumPrice,
+    });
+    setSavedExtras(true);
+    onSaved();
+  }
+
+  function resetExtras() {
+    const d = DEFAULT_RATES;
+    const extras = {
+      ratePerCubicMeter: d.ratePerCubicMeter,
+      driverCharge: d.driverCharge,
+      marginPercent: d.marginPercent,
+      minimumPrice: d.minimumPrice,
+    };
+    setDraft((cur) => ({ ...cur, ...extras }));
+    saveRates({ ...loadRates(), ...extras });
+    setSavedExtras(false);
     onSaved();
   }
 
   return (
     <main className="max-w-2xl mx-auto px-4 py-6 pb-40 sm:pb-32">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-5 sm:p-6 space-y-5">
+      <div onKeyDown={enterNext()} className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-5 sm:p-6 space-y-5">
         <p className="text-sm text-slate-500 dark:text-slate-400">
           These rates are used to calculate your quotes.
         </p>
@@ -116,6 +136,18 @@ export default function MyRatesPage({ onSaved }: Props) {
               </tbody>
             </table>
           </div>
+                    <button
+            onClick={saveTrucks}
+            className="mt-3 w-full inline-flex items-center justify-center gap-2 bg-orange-500 text-white font-semibold text-base py-3 rounded-xl shadow-sm transition hover:bg-orange-600 active:scale-[0.99]"
+          >
+            {savedTrucks ? <Check className="w-5 h-5" /> : <Save className="w-5 h-5" />}
+            {savedTrucks ? "Saved" : "Save truck rates"}
+          </button>
+        </div>
+                <hr className="border-slate-200 dark:border-slate-700" />
+        <div>
+          <p className="text-sm font-medium text-slate-700 dark:text-slate-300">More options</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">Used for every truck.</p>
         </div>
 
         <div className="space-y-4 pt-1">
@@ -147,14 +179,14 @@ export default function MyRatesPage({ onSaved }: Props) {
 
         <div className="flex gap-3 pt-1">
           <button
-            onClick={save}
+             onClick={saveExtras}
             className="flex-1 inline-flex items-center justify-center gap-2 bg-orange-500 text-white font-semibold text-lg py-4 rounded-xl shadow-sm transition hover:bg-orange-600 active:scale-[0.99]"
           >
-            {saved ? <Check className="w-5 h-5" /> : <Save className="w-5 h-5" />}
-            {saved ? "Saved" : "Save"}
+            {savedExtras ? <Check className="w-5 h-5" /> : <Save className="w-5 h-5" />}
+            {savedExtras ? "Saved" : "Save"}
           </button>
           <button
-            onClick={resetToDefault}
+            onClick={resetExtras}
             className="px-5 py-4 rounded-xl border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 font-medium transition hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-[0.99] inline-flex items-center gap-2"
           >
             <RotateCcw className="w-4 h-4" />
