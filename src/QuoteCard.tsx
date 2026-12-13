@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Share2, MessageCircle, Copy, Check, FileText, Download } from "lucide-react";
+import { Share2, MessageCircle, Copy, Check, FileText, Download, ChevronDown } from "lucide-react";
 import { CurrencyCode, currencyShort, formatDate, formatMoney } from "./region";
 import { downloadQuotePdf } from "./quotePdf";
+import { getOrCreateQuoteLink } from "./quoteLink";
 export type ChargeLine = { label: string; amount: number };
 
 export type QuoteInput = {
@@ -60,16 +61,17 @@ export function buildQuoteText(p: QuoteInput) {
   return lines.join("\n");
 }
 
-export default function QuoteCard(props: QuoteInput) {
+export default function QuoteCard(props: QuoteInput & { localQuoteId?: string }) {
   const [copied, setCopied] = useState(false);
   const [shareAvailable, setShareAvailable] = useState(false);
-
+  const [more, setMore] = useState(false);
+  const [sending, setSending] = useState(false);
   useEffect(() => {
     setShareAvailable(typeof navigator !== "undefined" && typeof navigator.share === "function");
   }, []);
 
   const quoteText = buildQuoteText(props);
-  const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(quoteText)}`;
+ 
   const money = (n: number) => formatMoney(n, props.currency);
   const u = props.distanceUnit;
 
@@ -102,7 +104,33 @@ export default function QuoteCard(props: QuoteInput) {
       /* could not create the PDF */
     }
   }
-
+  async function handleSendLink() {
+    if (sending) return;
+    setSending(true);
+    // open the tab right away so the browser doesn't block it
+    const w = window.open("about:blank", "_blank");
+    try {
+      const validTill =
+        props.validityDays && props.validityDays > 0
+          ? formatDate(new Date(Date.now() + props.validityDays * 86400000), props.dateFormat)
+          : undefined;
+      const data = {
+        ...props,
+        validTill,
+        logoDataUrl: props.logoDataUrl && props.logoDataUrl.length < 400000 ? props.logoDataUrl : null,
+      };
+      const link = await getOrCreateQuoteLink(props.localQuoteId || "", data, props.validityDays);
+      const company = (props.companyName || "").trim();
+      const text = link
+        ? `Hi ${props.customerName}, here is your quote${company ? " from " + company : ""} for ${money(props.totalPrice)}. View and accept it here: ${link}`
+        : quoteText;
+      const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
+      if (w) w.location.href = url;
+      else window.location.href = url;
+    } finally {
+      setSending(false);
+    }
+  }
   return (
     <div className="mt-5 rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden animate-[fadeIn_0.3s_ease-out]">
       {/* Quote header */}
@@ -171,41 +199,37 @@ export default function QuoteCard(props: QuoteInput) {
       </div>
 
       {/* Action buttons */}
-      <div className="px-5 pb-5 pt-1 flex flex-col gap-2.5">
-        {shareAvailable && (
-          <button
-            onClick={handleShare}
-            className="w-full inline-flex items-center justify-center gap-2 bg-orange-500 text-white font-semibold text-base py-3.5 rounded-xl shadow-sm transition hover:bg-orange-600 active:scale-[0.99]"
-          >
-            <Share2 className="w-5 h-5" />
-            Share
-          </button>
-        )}
-        <div className="flex gap-2.5">
-          <a
-            href={whatsappUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex-1 inline-flex items-center justify-center gap-2 bg-[#25D366] text-white font-semibold text-base py-3.5 rounded-xl shadow-sm transition hover:brightness-105 active:scale-[0.99]"
-          >
-            <MessageCircle className="w-5 h-5" />
-            WhatsApp
-          </a>
-          <button
-            onClick={handleCopy}
-            className="flex-1 inline-flex items-center justify-center gap-2 border border-slate-300 text-slate-700 font-semibold text-base py-3.5 rounded-xl transition hover:bg-slate-50 active:scale-[0.99]"
-          >
-            {copied ? <Check className="w-4 h-4 text-green-600" /> : <Copy className="w-5 h-5" />}
-            {copied ? "Copied" : "Copy quote"}
-          </button>
-        </div>
-                <button
-          onClick={handlePdf}
-          className="w-full inline-flex items-center justify-center gap-2 border border-slate-300 text-slate-700 font-semibold text-base py-3.5 rounded-xl transition hover:bg-slate-50 active:scale-[0.99]"
+           <div className="px-5 pb-5 space-y-2">
+        <button
+          onClick={handleSendLink}
+          disabled={sending}
+          className="w-full flex items-center justify-center gap-2 rounded-xl bg-green-600 py-3.5 text-base font-semibold text-white hover:bg-green-700 active:scale-[0.99] disabled:opacity-60"
         >
-          <Download className="w-5 h-5" />
-          Download PDF
+          <MessageCircle className="w-5 h-5" />
+          {sending ? "Preparing…" : "Send on WhatsApp"}
         </button>
+        <button
+          onClick={() => setMore(!more)}
+          className="w-full flex items-center justify-center gap-1 text-sm text-slate-500 hover:text-slate-700"
+        >
+          More options
+          <ChevronDown className={`w-4 h-4 transition-transform ${more ? "rotate-180" : ""}`} />
+        </button>
+        {more && (
+          <div className="grid grid-cols-2 gap-2">
+            <button onClick={handlePdf} className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
+              <Download className="w-4 h-4" /> Download PDF
+            </button>
+            <button onClick={handleCopy} className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
+              {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />} {copied ? "Copied" : "Copy quote"}
+            </button>
+            {shareAvailable && (
+              <button onClick={handleShare} className="col-span-2 flex items-center justify-center gap-2 rounded-xl border border-slate-200 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                <Share2 className="w-4 h-4" /> Share
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -31,6 +31,7 @@ import QuotesPage from "./QuotesPage";
 import { addSavedQuote, updateSavedQuote, loadSavedQuotes } from "./savedQuotes";
 import AnimatedNumber from "./AnimatedNumber";
 import { useAuth } from "./auth";
+import { checkAcceptedQuotes } from "./quoteLink";
 type View = "calc" | "lanes" | "quotes" | "records" | "settings";
 
 const EMPTY_FORM = {
@@ -165,6 +166,26 @@ export default function App() {
   useEffect(() => {
     if (view !== "calc") setFlip(false);
   }, [view]);
+    // Picks up quotes the customer accepted through the link and creates bookings
+  useEffect(() => {
+    if (!user) return undefined;
+    let stopped = false;
+    async function check() {
+      const done = await checkAcceptedQuotes();
+      if (stopped || done.length === 0) return;
+      const first = done[0];
+      setToast({
+        message: done.length === 1 ? `${first.customer} accepted ${first.number}. Booking created` : `${done.length} quotes accepted. Bookings created`,
+        actionLabel: "View",
+        onAction: () => { setRecordsTab("bookings"); setView("records"); setToast(null); },
+      });
+    }
+    void check();
+    const timer = window.setInterval(() => void check(), 30000);
+    const onVisible = () => { if (document.visibilityState === "visible") void check(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { stopped = true; window.clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
+  }, [user]);
 
   // Forget the pre-filled rate request once the user leaves Lane Rates
   useEffect(() => {
@@ -884,6 +905,7 @@ export default function App() {
               gstNumber={appSettings.gstNumber}
               terms={appSettings.terms}
               validityDays={appSettings.validityDays}
+              localQuoteId={lastSavedId.current ?? ""}
             />
             </div>
           )}
