@@ -647,25 +647,20 @@ export default function App() {
             </div>
 
             {/* Distance */}
-                       <Field label="Distance" icon={<Ruler className="w-4 h-4" />}>
-              <div className="relative">
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={form.distance}
-                  onChange={(e) => {
-                    const v = cleanNumber(e.target.value);
-                    manualDist.current = v !== "";
-                    update("distance", v);
-                  }}
-                  placeholder={distSearching ? `Searching${dots}` : "Enter distance"}
-                  enterKeyHint="next"
-                  className={`${inputClass} ${distSearching ? "pr-10" : ""}`}
-                />
-                {distSearching && (
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin rounded-full border-2 border-orange-500 border-t-transparent" />
-                )}
-              </div>
+                     <Field label="Distance" icon={<Ruler className="w-4 h-4" />} busy={distSearching}>
+              <input
+                type="text"
+                inputMode="decimal"
+                value={form.distance}
+                onChange={(e) => {
+                  const v = cleanNumber(e.target.value);
+                  manualDist.current = v !== "";
+                  update("distance", v);
+                }}
+                placeholder={distSearching ? `Searching${dots}` : "Enter distance"}
+                enterKeyHint="next"
+                className={inputClass}
+              />
               {form.distance !== "" && Number(form.distance) <= 0 && (
                 <p className="mt-1 text-sm text-red-600">Enter a valid distance</p>
               )}
@@ -1114,10 +1109,12 @@ const inputClass =
 function Field({
   label,
   icon,
+  busy,
   children,
 }: {
   label: string;
   icon: React.ReactNode;
+  busy?: boolean;
   children: React.ReactNode;
 }) {
   return (
@@ -1125,12 +1122,14 @@ function Field({
       <div className="flex items-center gap-2 mb-2">
         <span className="text-slate-400">{icon}</span>
         <label className="text-sm font-medium text-slate-700 dark:text-slate-300">{label}</label>
+        {busy && (
+          <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-orange-500 border-t-transparent" />
+        )}
       </div>
       {children}
     </div>
   );
 }
-
 function DimensionInput({
   label,
   value,
