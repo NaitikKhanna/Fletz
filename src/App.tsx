@@ -168,11 +168,12 @@ export default function App() {
     if (view !== "calc") setFlip(false);
   }, [view]);
   
-  // Fills the distance automatically once pickup and drop are typed (unless the user typed their own)
+  // Distance auto-fill: state used by the effect below
   const manualDist = useRef(false);
   const distReq = useRef(0);
+  const autoDist = useRef(false);
   const [distInfo, setDistInfo] = useState({ text: "" });
-    const distSearching = distInfo.text === "Finding distance…";
+  const distSearching = distInfo.text === "Finding distance…";
   const distFailed = distInfo.text.startsWith("Couldn't");
   const [dots, setDots] = useState(".");
   useEffect(() => {
@@ -180,21 +181,38 @@ export default function App() {
     const t = window.setInterval(() => setDots((d) => (d.length >= 3 ? "." : d + ".")), 350);
     return () => window.clearInterval(t);
   }, [distSearching]);
+  
+    // Fills the distance automatically once pickup and drop are typed (unless the user typed their own)
   useEffect(() => {
     const from = form.pickup.trim();
     const to = form.drop.trim();
-    if (manualDist.current || from.length < 3 || to.length < 3) return undefined;
+    if (from.length < 3 || to.length < 3) {
+      // a place was cleared: stop searching and remove a distance we filled in ourselves
+      distReq.current++;
+      setDistInfo({ text: "" });
+      if (autoDist.current) {
+        update("distance", "");
+        autoDist.current = false;
+      }
+      return undefined;
+    }
+    if (manualDist.current) return undefined;
     const id = ++distReq.current;
     setDistInfo({ text: "Finding distance…" });
     const timer = window.setTimeout(async () => {
       const r = await findDistance(from, to, region.country);
       if (id !== distReq.current) return;
       if (!r) {
+        if (autoDist.current) {
+          update("distance", "");
+          autoDist.current = false;
+        }
         setDistInfo({ text: "Couldn't find the distance. Please type it." });
         return;
       }
       const value = region.distanceUnit === "miles" ? r.km * 0.621371 : r.km;
       update("distance", String(Math.round(value)));
+      autoDist.current = true;
       setDistInfo({ text: `${r.fromLabel} → ${r.toLabel}` });
     }, 900);
     return () => window.clearTimeout(timer);
@@ -424,6 +442,7 @@ export default function App() {
   function reset() {
     lastSavedId.current = null;
     manualDist.current = false;
+    autoDist.current = false;
     setDistInfo({ text: "" });
     setForm(EMPTY_FORM);
     setPrice(null);
@@ -655,6 +674,7 @@ export default function App() {
                 onChange={(e) => {
                   const v = cleanNumber(e.target.value);
                   manualDist.current = v !== "";
+                  autoDist.current = false;
                   update("distance", v);
                 }}
                 placeholder={distSearching ? `Searching${dots}` : "Enter distance"}
