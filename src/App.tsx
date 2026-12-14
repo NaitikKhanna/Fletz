@@ -31,6 +31,7 @@ import QuotesPage from "./QuotesPage";
 import { addSavedQuote, updateSavedQuote, loadSavedQuotes } from "./savedQuotes";
 import AnimatedNumber from "./AnimatedNumber";
 import { useAuth } from "./auth";
+import { findDistance } from "./distance";
 import { checkAcceptedQuotes } from "./quoteLink";
 type View = "calc" | "lanes" | "quotes" | "records" | "settings";
 
@@ -166,6 +167,31 @@ export default function App() {
   useEffect(() => {
     if (view !== "calc") setFlip(false);
   }, [view]);
+  
+  // Fills the distance automatically once pickup and drop are typed (unless the user typed their own)
+  const manualDist = useRef(false);
+  const distReq = useRef(0);
+  const [distInfo, setDistInfo] = useState({ text: "" });
+  useEffect(() => {
+    const from = form.pickup.trim();
+    const to = form.drop.trim();
+    if (manualDist.current || from.length < 3 || to.length < 3) return undefined;
+    const id = ++distReq.current;
+    setDistInfo({ text: "Finding distance…" });
+    const timer = window.setTimeout(async () => {
+      const r = await findDistance(from, to, region.country);
+      if (id !== distReq.current) return;
+      if (!r) {
+        setDistInfo({ text: "Couldn't find the distance. Please type it." });
+        return;
+      }
+      const value = region.distanceUnit === "miles" ? r.km * 0.621371 : r.km;
+      update("distance", String(Math.round(value)));
+      setDistInfo({ text: `${r.fromLabel} → ${r.toLabel}` });
+    }, 900);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [form.pickup, form.drop]);
     // Picks up quotes the customer accepted through the link and creates bookings
   useEffect(() => {
     if (!user) return undefined;
@@ -389,6 +415,8 @@ export default function App() {
 
   function reset() {
     lastSavedId.current = null;
+    manualDist.current = false;
+    setDistInfo({ text: "" });
     setForm(EMPTY_FORM);
     setPrice(null);
     setQuote(null);
@@ -616,13 +644,20 @@ export default function App() {
                 type="text"
                 inputMode="decimal"
                 value={form.distance}
-                onChange={(e) => update("distance", cleanNumber(e.target.value))}
+                onChange={(e) => {
+                  const v = cleanNumber(e.target.value);
+                  manualDist.current = v !== "";
+                  update("distance", v);
+                }}
                 placeholder="Enter distance"
                 enterKeyHint="next"
                 className={inputClass}
               />
               {form.distance !== "" && Number(form.distance) <= 0 && (
                 <p className="mt-1 text-sm text-red-600">Enter a valid distance</p>
+              )}
+                            {distInfo.text && (
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{distInfo.text}</p>
               )}
             </Field>
 

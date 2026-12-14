@@ -6,4 +6,4 @@ const anonKey = env.VITE_SUPABASE_ANON_KEY;
 
 
 export const supabase: SupabaseClient | null = url && anonKey ?
-createClient(url, anonKey) : null;
+createClient(url, anonKey) : null;``
