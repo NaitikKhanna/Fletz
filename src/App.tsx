@@ -172,6 +172,14 @@ export default function App() {
   const manualDist = useRef(false);
   const distReq = useRef(0);
   const [distInfo, setDistInfo] = useState({ text: "" });
+    const distSearching = distInfo.text === "Finding distance…";
+  const distFailed = distInfo.text.startsWith("Couldn't");
+  const [dots, setDots] = useState(".");
+  useEffect(() => {
+    if (!distSearching) return undefined;
+    const t = window.setInterval(() => setDots((d) => (d.length >= 3 ? "." : d + ".")), 350);
+    return () => window.clearInterval(t);
+  }, [distSearching]);
   useEffect(() => {
     const from = form.pickup.trim();
     const to = form.drop.trim();
@@ -639,24 +647,32 @@ export default function App() {
             </div>
 
             {/* Distance */}
-            <Field label="Distance" icon={<Ruler className="w-4 h-4" />}>
-              <input
-                type="text"
-                inputMode="decimal"
-                value={form.distance}
-                onChange={(e) => {
-                  const v = cleanNumber(e.target.value);
-                  manualDist.current = v !== "";
-                  update("distance", v);
-                }}
-                placeholder="Enter distance"
-                enterKeyHint="next"
-                className={inputClass}
-              />
+                       <Field label="Distance" icon={<Ruler className="w-4 h-4" />}>
+              <div className="relative">
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  value={form.distance}
+                  onChange={(e) => {
+                    const v = cleanNumber(e.target.value);
+                    manualDist.current = v !== "";
+                    update("distance", v);
+                  }}
+                  placeholder={distSearching ? `Searching${dots}` : "Enter distance"}
+                  enterKeyHint="next"
+                  className={`${inputClass} ${distSearching ? "pr-10" : ""}`}
+                />
+                {distSearching && (
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 animate-spin rounded-full border-2 border-orange-500 border-t-transparent" />
+                )}
+              </div>
               {form.distance !== "" && Number(form.distance) <= 0 && (
                 <p className="mt-1 text-sm text-red-600">Enter a valid distance</p>
               )}
-                            {distInfo.text && (
+              {distFailed && (
+                <p className="mt-1 text-sm text-red-600">Couldn't find distance, please enter it manually.</p>
+              )}
+              {distInfo.text && !distSearching && !distFailed && (
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{distInfo.text}</p>
               )}
             </Field>
