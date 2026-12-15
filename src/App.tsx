@@ -43,13 +43,14 @@ const EMPTY_FORM = {
   length: "",
   breadth: "",
   height: "",
+  weight: "",          // NEW
+  loadType: "LTL" as "FTL" | "LTL",  // NEW - default LTL
   carrierRate: "",
   toll: "",
   loadingUnloading: "",
   waitingCharge: "",
   truckType: "",
 };
-
 type TruckTypeFromRates = string;
 
 // Keeps only digits and one decimal point (fixes glitchy number inputs)
@@ -149,13 +150,27 @@ export default function App() {
     }
   }, [rates.truckTypes, form.truckType]);
 
-  const volume = useMemo(() => {
+    const volume = useMemo(() => {
     const l = parseFloat(form.length);
     const b = parseFloat(form.breadth);
     const h = parseFloat(form.height);
     if (isNaN(l) || isNaN(b) || isNaN(h)) return null;
     return l * b * h;
   }, [form.length, form.breadth, form.height]);
+
+  // Volumetric weight (common road formula: cm³ / 5000)
+  // L/B/H are in meters → convert to cm
+  const volumetricWeight = useMemo(() => {
+    if (volume == null || volume <= 0) return null;
+    return (volume * 100 * 100 * 100) / 5000; // kg
+  }, [volume]);
+
+  const actualWeight = parseFloat(form.weight) || 0;
+
+  const chargeableWeight = useMemo(() => {
+    if (volumetricWeight == null) return null;
+    return Math.max(actualWeight, volumetricWeight);
+  }, [actualWeight, volumetricWeight]);
 
   // Opening Saved Quotes clears the number; leaving it clears the highlighted quote
   useEffect(() => {
@@ -262,21 +277,24 @@ export default function App() {
     setView("lanes");
   }
 
-  const distanceValid = parseFloat(form.distance) > 0;
+    const distanceValid = parseFloat(form.distance) > 0;
+  const isFTL = form.loadType === "FTL";
+
   const canCalculate =
     form.customerName.trim() !== "" &&
     form.pickup.trim() !== "" &&
     form.drop.trim() !== "" &&
     distanceValid &&
-    volume !== null &&
-    volume > 0;
+    (isFTL
+      ? true                                    // FTL does not need dimensions
+      : volume !== null && volume > 0 && actualWeight > 0);  // LTL needs volume + weight
 
   function update<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((f) => ({ ...f, [key]: value }));
   }
 
   function buildQuote() {
-    if (!canCalculate || volume == null) return null;
+    if (!canCalculate) return null;
     const distance = parseFloat(form.distance);
     const toll = parseFloat(form.toll) || 0;
     const loading = parseFloat(form.loadingUnloading) || 0;
@@ -285,16 +303,23 @@ export default function App() {
 
     const carrierRate = parseFloat(form.carrierRate) || 0;
 
-    const baseLines: ChargeLine[] =
+        const baseLines: ChargeLine[] =
       carrierRate > 0
         ? [{ label: "Freight charges", amount: carrierRate }]
-        : [
-            { label: `Distance charge (${form.truckType})`, amount: distance * truckRates.ratePerKm },
-            { label: "Volume charge", amount: volume * rates.ratePerCubicMeter },
-            { label: `Truck rent (${form.truckType})`, amount: truckRates.truckRent },
-            { label: "Driver charge", amount: rates.driverCharge },
-          ];
-
+        : isFTL
+          ? [
+              // FTL = full truck, no volume charge
+              { label: `Distance charge (${form.truckType})`, amount: distance * truckRates.ratePerKm },
+              { label: `Truck rent (${form.truckType})`, amount: truckRates.truckRent },
+              { label: "Driver charge", amount: rates.driverCharge },
+            ]
+          : [
+              // LTL = partial load
+              { label: `Distance charge (${form.truckType})`, amount: distance * truckRates.ratePerKm },
+              { label: "Volume charge", amount: (volume ?? 0) * rates.ratePerCubicMeter },
+              { label: `Truck rent (${form.truckType})`, amount: truckRates.truckRent },
+              { label: "Driver charge", amount: rates.driverCharge },
+            ];
     const charges: ChargeLine[] = [
       ...baseLines,
       ...(toll > 0 ? [{ label: "Toll", amount: toll }] : []),
@@ -346,7 +371,7 @@ export default function App() {
       return;
     }
     const q = buildQuote();
-    if (!q || volume == null) {
+    if (!q) {
       setError("Please fill all fields");
       setPrice(null);
       return;
@@ -380,7 +405,7 @@ export default function App() {
         length: form.length,
         breadth: form.breadth,
         height: form.height,
-        volume,
+        volume: volume ?? 0,
         truckType: form.truckType,
         charges,
         taxLabel,
@@ -691,7 +716,44 @@ export default function App() {
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{distInfo.text}</p>
               )}
             </Field>
-
+                        {/* FTL / LTL Toggle */}
+            <div>
+              <div className="flex items-center gap-2 mb-2">
+                <Package className="w-4 h-4 text-slate-400" />
+                <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                  Load type
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => update("loadType", "FTL")}
+                  className={`rounded-xl border-2 px-4 py-3 text-sm font-semibold transition active:scale-[0.97] ${
+                    form.loadType === "FTL"
+                      ? "border-teal-500 bg-teal-50 dark:bg-teal-500/10 text-teal-700 dark:text-teal-300"
+                      : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                  }`}
+                >
+                  Full Truck (FTL)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => update("loadType", "LTL")}
+                  className={`rounded-xl border-2 px-4 py-3 text-sm font-semibold transition active:scale-[0.97] ${
+                    form.loadType === "LTL"
+                      ? "border-teal-500 bg-teal-50 dark:bg-teal-500/10 text-teal-700 dark:text-teal-300"
+                      : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                  }`}
+                >
+                  Partial Load (LTL)
+                </button>
+              </div>
+              <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                {form.loadType === "FTL"
+                  ? "Full truck load — price based on truck type & distance only"
+                  : "Partial load — dimensions & weight needed for chargeable weight"}
+              </p>
+            </div>
             {/* Truck type cards */}
             <Field label="Truck type" icon={<Truck className="w-4 h-4" />}>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -741,7 +803,7 @@ export default function App() {
               <p className="mt-2 text-xs text-slate-400">If your desired truck type is not here, You can add one from Settings → Region.</p>
             </Field>
 
-            {/* Carrier rate (optional) */}
+                       {/* Carrier rate (optional) */}
             <div className="rounded-xl border border-sky-200 dark:border-sky-500/30 bg-sky-50 dark:bg-sky-500/10 p-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-medium text-sky-800 dark:text-sky-300">
@@ -797,32 +859,61 @@ export default function App() {
               )}
             </div>
 
-            {/* Cargo dimensions */}
-            <div>
-              <div className="flex items-center gap-2 mb-2">
-                <Boxes className="w-4 h-4 text-slate-400" />
-                <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
-                  Cargo dimensions (meters)
-                </span>
-              </div>
-              <div className="grid grid-cols-3 gap-3">
-                <DimensionInput label="Length" value={form.length} onChange={(v) => update("length", v)} />
-                <DimensionInput label="Breadth" value={form.breadth} onChange={(v) => update("breadth", v)} />
-                <DimensionInput label="Height" value={form.height} onChange={(v) => update("height", v)} />
-              </div>
-            </div>
+            {/* Cargo dimensions + Weight — only for LTL */}
+            {form.loadType === "LTL" && (
+              <>
+                <div>
+                  <div className="flex items-center gap-2 mb-2">
+                    <Boxes className="w-4 h-4 text-slate-400" />
+                    <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                      Cargo dimensions (meters)
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-3">
+                    <DimensionInput label="Length" value={form.length} onChange={(v) => update("length", v)} />
+                    <DimensionInput label="Breadth" value={form.breadth} onChange={(v) => update("breadth", v)} />
+                    <DimensionInput label="Height" value={form.height} onChange={(v) => update("height", v)} />
+                  </div>
+                </div>
 
-            {/* Volume display */}
-            <div className="rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-4 py-3 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Package className="w-5 h-5 text-slate-500 dark:text-slate-400" />
-                <span className="text-sm text-slate-600 dark:text-slate-300">Volume</span>
-              </div>
-              <span className="font-semibold text-slate-900 dark:text-slate-100">
-                {volume != null && volume > 0 ? `${volume.toFixed(2)} m³` : "—"}
-              </span>
-            </div>
+                {/* Weight */}
+                <div>
+                  <div className="flex items-center gap-2 mb-2">
+                    <Package className="w-4 h-4 text-slate-400" />
+                    <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                      Weight ({region.weightUnit})
+                    </span>
+                  </div>
+                  <DimensionInput
+                    label={`Actual weight (${region.weightUnit})`}
+                    value={form.weight}
+                    onChange={(v) => update("weight", v)}
+                  />
+                </div>
 
+                {/* Volume + Chargeable weight display */}
+                <div className="rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-4 py-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-slate-600 dark:text-slate-300">Volume</span>
+                    <span className="font-semibold text-slate-900 dark:text-slate-100">
+                      {volume != null && volume > 0 ? `${volume.toFixed(2)} m³` : "—"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-slate-600 dark:text-slate-300">Volumetric weight</span>
+                    <span className="font-semibold text-slate-900 dark:text-slate-100">
+                      {volumetricWeight != null ? `${volumetricWeight.toFixed(1)} ${region.weightUnit}` : "—"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between border-t border-slate-200 dark:border-slate-600 pt-2">
+                    <span className="text-sm font-medium text-slate-700 dark:text-slate-200">Chargeable weight</span>
+                    <span className="font-bold text-teal-600 dark:text-teal-400">
+                      {chargeableWeight != null ? `${chargeableWeight.toFixed(1)} ${region.weightUnit}` : "—"}
+                    </span>
+                  </div>
+                </div>
+              </>
+            )}
             {/* Extra charges */}
             <div>
               <div className="flex items-center gap-2 mb-2">
@@ -939,7 +1030,7 @@ export default function App() {
           )}
 
           {/* Quote card with share actions */}
-          {showResult && quote != null && price != null && volume != null && (
+          {showResult && quote != null && price != null && (
                <div className="order-1"
               onClickCapture={(e) => {
                 const el = (e.target as HTMLElement).closest("button, a");
@@ -957,7 +1048,7 @@ export default function App() {
               length={form.length}
               breadth={form.breadth}
               height={form.height}
-              volume={volume}
+              volume={volume ?? 0}
               truckType={form.truckType}
               charges={quote.customerCharges}
               taxLabel={quote.taxLabel}
