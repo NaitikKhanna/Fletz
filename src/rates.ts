@@ -8,6 +8,7 @@ export type Rates = {
   truckTypes: string[];
   trucks: Record<string, TruckRates>;
   ratePerCubicMeter: number;
+  ratePerKg: number;
   driverCharge: number;
   marginPercent: number;
   minimumPrice: number;
@@ -26,6 +27,7 @@ export const DEFAULT_RATES: Rates = {
     Container: { ratePerKm: 50, truckRent: 8000 },
   },
   ratePerCubicMeter: 500,
+  ratePerKg: 8,
   driverCharge: 1000,
   marginPercent: 10,
   minimumPrice: 0,
@@ -49,6 +51,7 @@ export function loadRates(): Rates {
       truckTypes?: unknown;
       trucks?: unknown;
       ratePerCubicMeter?: unknown;
+      ratePerKg?: unknown;
       driverCharge?: unknown;
       marginPercent?: unknown;
       minimumPrice?: unknown;
@@ -56,7 +59,6 @@ export function loadRates(): Rates {
       taxPercent?: unknown;
     };
 
-    // Old format has no "trucks" object — fall back to defaults entirely.
     const truckTypes: string[] = Array.isArray(parsed.truckTypes)
       ? parsed.truckTypes.filter((t): t is string => typeof t === "string" && t.trim() !== "")
       : [];
@@ -68,7 +70,6 @@ export function loadRates(): Rates {
       const sanitized = sanitizeTruckRates(src[t]);
       if (sanitized) trucks[t] = sanitized;
     }
-    // Fill in any type missing a saved rate with a zeroed row
     for (const t of types) {
       if (!trucks[t]) trucks[t] = { ratePerKm: 0, truckRent: 0 };
     }
@@ -83,6 +84,8 @@ export function loadRates(): Rates {
         typeof parsed.ratePerCubicMeter === "number"
           ? parsed.ratePerCubicMeter
           : DEFAULT_RATES.ratePerCubicMeter,
+      ratePerKg:
+        typeof parsed.ratePerKg === "number" ? parsed.ratePerKg : DEFAULT_RATES.ratePerKg,
       driverCharge:
         typeof parsed.driverCharge === "number" ? parsed.driverCharge : DEFAULT_RATES.driverCharge,
       marginPercent:

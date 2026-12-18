@@ -45,7 +45,7 @@ export default function MyRatesPage({ onSaved }: Props) {
   }
 
   function updateShared(
-    key: "ratePerCubicMeter" | "driverCharge" | "marginPercent" | "minimumPrice",
+    key: "ratePerCubicMeter" | "ratePerKg" | "driverCharge" | "marginPercent" | "minimumPrice",
     value: string,
   ) {
     const n = parseFloat(value);
@@ -63,6 +63,7 @@ export default function MyRatesPage({ onSaved }: Props) {
     saveRates({
       ...loadRates(),
       ratePerCubicMeter: draft.ratePerCubicMeter,
+      ratePerKg: draft.ratePerKg,
       driverCharge: draft.driverCharge,
       marginPercent: draft.marginPercent,
       minimumPrice: draft.minimumPrice,
@@ -75,6 +76,7 @@ export default function MyRatesPage({ onSaved }: Props) {
     const d = DEFAULT_RATES;
     const extras = {
       ratePerCubicMeter: d.ratePerCubicMeter,
+      ratePerKg: d.ratePerKg,
       driverCharge: d.driverCharge,
       marginPercent: d.marginPercent,
       minimumPrice: d.minimumPrice,
@@ -156,6 +158,12 @@ export default function MyRatesPage({ onSaved }: Props) {
             suffix={`${settings.currency}/m³`}
             value={draft.ratePerCubicMeter}
             onChange={(v) => updateShared("ratePerCubicMeter", v)}
+          />
+          <SharedField
+            label="Rate per kg (partial load)"
+            suffix={`${settings.currency}/kg`}
+            value={draft.ratePerKg}
+            onChange={(v) => updateShared("ratePerKg", v)}
           />
           <SharedField
             label="Driver charge"

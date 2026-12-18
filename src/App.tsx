@@ -43,8 +43,9 @@ const EMPTY_FORM = {
   length: "",
   breadth: "",
   height: "",
-  weight: "",          // NEW
-  loadType: "LTL" as "FTL" | "LTL",  // NEW - default LTL
+  weight: "",
+  loadType: "FTL" as "FTL" | "LTL",  // default FTL
+  ltlMethod: "cbm" as "cbm" | "weight",  // how partial load is priced
   carrierRate: "",
   toll: "",
   loadingUnloading: "",
@@ -168,7 +169,9 @@ export default function App() {
   const actualWeight = parseFloat(form.weight) || 0;
 
   const chargeableWeight = useMemo(() => {
-    if (volumetricWeight == null) return null;
+    if (volumetricWeight == null && actualWeight <= 0) return null;
+    if (volumetricWeight == null) return actualWeight;
+    if (actualWeight <= 0) return volumetricWeight;
     return Math.max(actualWeight, volumetricWeight);
   }, [actualWeight, volumetricWeight]);
 
@@ -279,6 +282,12 @@ export default function App() {
 
     const distanceValid = parseFloat(form.distance) > 0;
   const isFTL = form.loadType === "FTL";
+  const displayTruckLabel =
+    form.loadType === "FTL"
+      ? form.truckType
+      : form.ltlMethod === "weight"
+        ? "Partial (by weight)"
+        : "Partial (by CBM)";
 
   const canCalculate =
     form.customerName.trim() !== "" &&
@@ -287,7 +296,9 @@ export default function App() {
     distanceValid &&
     (isFTL
       ? true                                    // FTL does not need dimensions
-      : volume !== null && volume > 0 && actualWeight > 0);  // LTL needs volume + weight
+      : form.ltlMethod === "cbm"
+        ? volume !== null && volume > 0
+        : chargeableWeight != null && chargeableWeight > 0);  // LTL by weight needs chargeable weight
 
   function update<K extends keyof typeof form>(key: K, value: (typeof form)[K]) {
     setForm((f) => ({ ...f, [key]: value }));
@@ -309,17 +320,27 @@ export default function App() {
         : isFTL
           ? [
               // FTL = full truck, no volume charge
-              { label: `Distance charge (${form.truckType})`, amount: distance * truckRates.ratePerKm },
-              { label: `Truck rent (${form.truckType})`, amount: truckRates.truckRent },
+              { label: `Distance charge (${form.truckType})`, amount: distance * (truckRates?.ratePerKm ?? 0) },
+              { label: `Truck rent (${form.truckType})`, amount: truckRates?.truckRent ?? 0 },
               { label: "Driver charge", amount: rates.driverCharge },
             ]
-          : [
-              // LTL = partial load
-              { label: `Distance charge (${form.truckType})`, amount: distance * truckRates.ratePerKm },
-              { label: "Volume charge", amount: (volume ?? 0) * rates.ratePerCubicMeter },
-              { label: `Truck rent (${form.truckType})`, amount: truckRates.truckRent },
-              { label: "Driver charge", amount: rates.driverCharge },
-            ];
+          : form.ltlMethod === "weight"
+            ? [
+                // Partial load by chargeable weight (common logistics method)
+                {
+                  label: `Weight charge (${(chargeableWeight ?? 0).toFixed(1)} ${region.weightUnit})`,
+                  amount: (chargeableWeight ?? 0) * rates.ratePerKg,
+                },
+                ...(rates.driverCharge > 0 ? [{ label: "Driver charge", amount: rates.driverCharge }] : []),
+              ]
+            : [
+                // Partial load by volume / CBM
+                {
+                  label: `Volume charge (${(volume ?? 0).toFixed(2)} m³)`,
+                  amount: (volume ?? 0) * rates.ratePerCubicMeter,
+                },
+                ...(rates.driverCharge > 0 ? [{ label: "Driver charge", amount: rates.driverCharge }] : []),
+              ];
     const charges: ChargeLine[] = [
       ...baseLines,
       ...(toll > 0 ? [{ label: "Toll", amount: toll }] : []),
@@ -365,8 +386,18 @@ export default function App() {
   // Calculate button: shows the price and saves the quote automatically
   function calculate() {
         const carrierGiven = parseFloat(form.carrierRate) > 0;
-    if (!carrierGiven && (rates.trucks[form.truckType]?.ratePerKm ?? 0) <= 0) {
+    if (!carrierGiven && form.loadType === "FTL" && (rates.trucks[form.truckType]?.ratePerKm ?? 0) <= 0) {
       setError(`Set the rate for ${form.truckType} first (Settings → My price rates)`);
+      setPrice(null);
+      return;
+    }
+    if (!carrierGiven && form.loadType === "LTL" && form.ltlMethod === "cbm" && (rates.ratePerCubicMeter ?? 0) <= 0) {
+      setError("Set the rate per cubic meter first (Settings → My price rates)");
+      setPrice(null);
+      return;
+    }
+    if (!carrierGiven && form.loadType === "LTL" && form.ltlMethod === "weight" && (rates.ratePerKg ?? 0) <= 0) {
+      setError("Set the rate per kg first (Settings → My price rates)");
       setPrice(null);
       return;
     }
@@ -389,7 +420,11 @@ export default function App() {
       customerName: form.customerName,
       pickup: form.pickup,
       drop: form.drop,
-      truckType: form.truckType,
+      truckType: form.loadType === "FTL"
+        ? form.truckType
+        : form.ltlMethod === "weight"
+          ? "Partial (by weight)"
+          : "Partial (by CBM)",
       total,
       distance: form.distance,
       length: form.length,
@@ -406,7 +441,11 @@ export default function App() {
         breadth: form.breadth,
         height: form.height,
         volume: volume ?? 0,
-        truckType: form.truckType,
+        truckType: form.loadType === "FTL"
+          ? form.truckType
+          : form.ltlMethod === "weight"
+            ? "Partial (by weight)"
+            : "Partial (by CBM)",
         charges,
         taxLabel,
         taxPercent: rates.taxPercent,
@@ -751,10 +790,12 @@ export default function App() {
               <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
                 {form.loadType === "FTL"
                   ? "Full truck load — price based on truck type & distance only"
-                  : "Partial load — dimensions & weight needed for chargeable weight"}
+                  : "Partial load — quote by volume (CBM) or chargeable weight, no truck type needed"}
               </p>
             </div>
-            {/* Truck type cards */}
+
+            {/* Truck type cards — FTL only */}
+            {form.loadType === "FTL" && (
             <Field label="Truck type" icon={<Truck className="w-4 h-4" />}>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 {rates.truckTypes.map((t) => {
@@ -765,7 +806,7 @@ export default function App() {
                       key={t}
                       type="button"
                       onClick={() => update("truckType", t as TruckTypeFromRates)}
-                      className={`rounded-xl border-2 px-3 py-3 text-left transition active:scale-[0.97] ${
+                      className={`flex flex-col items-center justify-center rounded-xl border-2 px-3 py-3 transition active:scale-[0.97] ${
                         selected
                           ? "border-orange-500 bg-orange-50 dark:bg-orange-500/10 shadow-sm"
                           : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-500"
@@ -802,6 +843,56 @@ export default function App() {
               </div>
               <p className="mt-2 text-xs text-slate-400">If your desired truck type is not here, You can add one from Settings → Region.</p>
             </Field>
+            )}
+
+            {/* Partial load pricing method — LTL only */}
+            {form.loadType === "LTL" && (
+            <div>
+              <div className="flex items-center gap-2 mb-2">
+                <Coins className="w-4 h-4 text-slate-400" />
+                <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                  How to price this partial load
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => update("ltlMethod", "cbm")}
+                  className={`rounded-xl border-2 px-4 py-3 text-left transition active:scale-[0.97] ${
+                    form.ltlMethod === "cbm"
+                      ? "border-teal-500 bg-teal-50 dark:bg-teal-500/10"
+                      : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-500"
+                  }`}
+                >
+                  <div className={`text-sm font-semibold ${form.ltlMethod === "cbm" ? "text-teal-700 dark:text-teal-300" : "text-slate-700 dark:text-slate-200"}`}>
+                    By volume (CBM)
+                  </div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Rate per m³ × cargo volume — common when space matters more than weight
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => update("ltlMethod", "weight")}
+                  className={`rounded-xl border-2 px-4 py-3 text-left transition active:scale-[0.97] ${
+                    form.ltlMethod === "weight"
+                      ? "border-teal-500 bg-teal-50 dark:bg-teal-500/10"
+                      : "border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-500"
+                  }`}
+                >
+                  <div className={`text-sm font-semibold ${form.ltlMethod === "weight" ? "text-teal-700 dark:text-teal-300" : "text-slate-700 dark:text-slate-200"}`}>
+                    By chargeable weight
+                  </div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Rate per kg × max(actual, volumetric weight) — standard LTL practice
+                  </div>
+                </button>
+              </div>
+              <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                Or enter a carrier rate below to use a quoted freight price instead.
+              </p>
+            </div>
+            )}
 
                        {/* Carrier rate (optional) */}
             <div className="rounded-xl border border-sky-200 dark:border-sky-500/30 bg-sky-50 dark:bg-sky-500/10 p-3 space-y-2">
@@ -1024,7 +1115,7 @@ export default function App() {
                     color={BAR_COLORS[taxIdx % BAR_COLORS.length]}
                   />
                 )}
-                <Row label="Truck type" value={form.truckType} />
+                <Row label={form.loadType === "FTL" ? "Truck type" : "Load"} value={displayTruckLabel} />
               </div>
             </div>
           )}
@@ -1049,7 +1140,7 @@ export default function App() {
               breadth={form.breadth}
               height={form.height}
               volume={volume ?? 0}
-              truckType={form.truckType}
+              truckType={displayTruckLabel}
               charges={quote.customerCharges}
               taxLabel={quote.taxLabel}
               taxPercent={quote.taxPercent}
