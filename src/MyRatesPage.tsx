@@ -50,7 +50,7 @@ export default function MyRatesPage({ onSaved }: Props) {
   ) {
     const n = parseFloat(value);
     setDraft((d) => ({ ...d, [key]: isNaN(n) ? 0 : n }));
-    setSavedTrucks(false);
+    setSavedExtras(false);
   }
 
     function saveTrucks() {

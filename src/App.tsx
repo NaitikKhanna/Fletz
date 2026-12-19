@@ -1235,7 +1235,7 @@ export default function App() {
             setRates(r);
             const missing = r.truckTypes.filter((t) => !((r.trucks[t]?.ratePerKm ?? 0) > 0));
             if (cameFromPrompt.current && r.truckTypes.length > 0) {
-              if (missing.length === 0) {
+             if (form.loadType === "LTL" || missing.length === 0) {
                 cameFromPrompt.current = false;
                 setFlip(true);
                 setView("calc");
