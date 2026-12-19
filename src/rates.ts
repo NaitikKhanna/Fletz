@@ -9,6 +9,9 @@ export type Rates = {
   trucks: Record<string, TruckRates>;
   ratePerCubicMeter: number;
   ratePerKg: number;
+  ratePerPallet: number;
+  ratePerLdm: number;
+  ratePerCwt: number;
   driverCharge: number;
   marginPercent: number;
   minimumPrice: number;
@@ -28,6 +31,9 @@ export const DEFAULT_RATES: Rates = {
   },
   ratePerCubicMeter: 500,
   ratePerKg: 8,
+  ratePerPallet: 0,
+  ratePerLdm: 0,
+  ratePerCwt: 0,
   driverCharge: 1000,
   marginPercent: 10,
   minimumPrice: 0,
@@ -52,6 +58,9 @@ export function loadRates(): Rates {
       trucks?: unknown;
       ratePerCubicMeter?: unknown;
       ratePerKg?: unknown;
+      ratePerPallet?: unknown;
+      ratePerLdm?: unknown;
+      ratePerCwt?: unknown;
       driverCharge?: unknown;
       marginPercent?: unknown;
       minimumPrice?: unknown;
@@ -86,6 +95,9 @@ export function loadRates(): Rates {
           : DEFAULT_RATES.ratePerCubicMeter,
       ratePerKg:
         typeof parsed.ratePerKg === "number" ? parsed.ratePerKg : DEFAULT_RATES.ratePerKg,
+        ratePerPallet: typeof parsed.ratePerPallet === "number" ? parsed.ratePerPallet : 0,
+        ratePerLdm: typeof parsed.ratePerLdm === "number" ? parsed.ratePerLdm : 0,
+        ratePerCwt: typeof parsed.ratePerCwt === "number" ? parsed.ratePerCwt : 0,
       driverCharge:
         typeof parsed.driverCharge === "number" ? parsed.driverCharge : DEFAULT_RATES.driverCharge,
       marginPercent:

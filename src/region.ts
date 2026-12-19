@@ -31,6 +31,10 @@ type CountryPreset = {
   phoneCode: string;
   dateFormat: "dmy" | "mdy";
   trucks: string[];
+  kgPerM3: number;
+  ltlMinimum: number;
+  fuelPercent: number;
+  freeHours: number;
   taxPercent?: number;
 };
 
@@ -44,6 +48,10 @@ export const COUNTRY_PRESETS: CountryPreset[] = [
     phoneCode: "+91",
     dateFormat: "dmy",
     trucks: ["Mini truck", "14ft", "17ft", "20ft", "Container"],
+    kgPerM3: 200,
+    ltlMinimum: 330,
+    fuelPercent: 12,
+    freeHours: 24,
   },
   {
     country: "UAE",
@@ -54,6 +62,10 @@ export const COUNTRY_PRESETS: CountryPreset[] = [
     phoneCode: "+971",
     dateFormat: "dmy",
     trucks: ["Pickup", "3-ton", "7-ton", "10-ton", "Trailer"],
+    kgPerM3: 250,
+    ltlMinimum: 0,
+    fuelPercent: 0,
+    freeHours: 4,
     taxPercent: 5,
   },
   {
@@ -65,6 +77,10 @@ export const COUNTRY_PRESETS: CountryPreset[] = [
     phoneCode: "+1",
     dateFormat: "mdy",
     trucks: ["Dry van", "Flatbed", "Reefer", "Box truck", "Step deck"],
+    kgPerM3: 200,
+    ltlMinimum: 0,
+    fuelPercent: 0,
+    freeHours: 2,
   },
   {
     country: "UK",
@@ -75,6 +91,11 @@ export const COUNTRY_PRESETS: CountryPreset[] = [
     phoneCode: "+44",
     dateFormat: "dmy",
     trucks: ["Small van", "Large van", "7.5-tonne", "Rigid", "Artic"],
+    kgPerM3: 250,
+    ltlMinimum: 0,
+    fuelPercent: 0,
+    freeHours: 2,
+    
     taxPercent: 20,
   },
   {
@@ -86,11 +107,24 @@ export const COUNTRY_PRESETS: CountryPreset[] = [
     phoneCode: "",
     dateFormat: "dmy",
     trucks: ["Small truck", "Medium truck", "Large truck", "Trailer"],
+    kgPerM3: 250,
+    ltlMinimum: 0,
+    fuelPercent: 0,
+    freeHours: 2,
   },
 ];
 
 export function presetFor(country: string): CountryPreset | undefined {
   return COUNTRY_PRESETS.find((p) => p.country === country);
+}
+export function ltlDefaultsFor(country: string) {
+  const p = presetFor(country) ?? presetFor("Other")!;
+  return {
+    kgPerM3: p.kgPerM3,
+    ltlMinimum: p.ltlMinimum,
+    fuelPercent: p.fuelPercent,
+    freeHours: p.freeHours,
+  };
 }
 
 // Money formatting: symbol, whole-unit grouping (Indian groups 1,00,000 elsewhere 100,000)
