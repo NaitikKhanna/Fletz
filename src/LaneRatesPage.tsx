@@ -9,9 +9,11 @@ import {
   MessageCircle,
   Copy,
   Check,
+  Sparkles,
 } from "lucide-react";
 import { enterNext } from "./enterNext";
 import Toast from "./Toast";
+import { readRatesWithAI } from "./aiRead";
 import { getTruckTypes, formatCurrency, loadAppSettings } from "./appSettings";
 import {
   LaneRate,
@@ -25,6 +27,7 @@ import {
 } from "./lanes";
 
 type PreviewRow = { from: string; to: string; truckType: string; rate: string; on: boolean };
+type AiRow = PreviewRow & { carrier: string; note: string };
 
 export type RatePrefill = { from: string; to: string; truckType: string; cargo: string } | null;
 
@@ -72,6 +75,11 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
   const [pasted, setPasted] = useState("");
   const [importMsg, setImportMsg] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+    // AI reading of PDFs and photos
+  const aiRef = useRef<HTMLInputElement>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiRows, setAiRows] = useState<AiRow[]>([]);
+  const [aiMsg, setAiMsg] = useState<string | null>(null);
 
   // Paste a carrier's WhatsApp reply
   const [wa, setWa] = useState({ text: "", carrier: "" });
@@ -276,7 +284,63 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
     reader.onload = () => runImport([String(reader.result || "")]);
     reader.readAsText(file);
   }
+  // ----- AI reading of a PDF or photo -----
+  async function onAiFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setAiBusy(true);
+    setAiMsg(null);
+    setAiRows([]);
+    const r = await readRatesWithAI(file);
+    setAiBusy(false);
+    if (r.error) {
+      setAiMsg(r.error);
+      return;
+    }
+    if (r.rates.length === 0) {
+      setAiMsg("No rates found in this file.");
+      return;
+    }
+    setAiRows(
+      r.rates.map((x) => ({
+        from: x.from,
+        to: x.to,
+        truckType: x.truckType || "",
+        rate: String(x.rate),
+        on: true,
+        carrier: x.carrier || "",
+        note: x.note || "",
+      }))
+    );
+  }
 
+  function updateAiRow(i: number, patch: Partial<AiRow>) {
+    setAiRows(aiRows.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
+  }
+
+  function saveAiRows() {
+    const chosen = aiRows.filter((r) => r.on && r.from.trim() && r.to.trim() && parseFloat(r.rate) > 0);
+    if (chosen.length === 0) {
+      setAiMsg("Tick at least one row with a route and a rate.");
+      return;
+    }
+    const before = list;
+    addLaneRates(
+      chosen.map((r) => ({
+        from: r.from.trim(),
+        to: r.to.trim(),
+        truckType: r.truckType.trim(),
+        rate: parseFloat(r.rate),
+        carrier: r.carrier.trim(),
+        date: todayStr(),
+        note: r.note.trim(),
+      }))
+    );
+    showAdded(before, `Saved ${chosen.length} rate${chosen.length === 1 ? "" : "s"} read by AI`);
+    setAiRows([]);
+    setAiMsg(null);
+  }
   const q = search.trim().toLowerCase();
   const shown = list.filter(
     (r) =>
@@ -590,6 +654,59 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
             Upload an Excel or CSV file, or copy the cells from Excel and paste them here. Each row needs From, To
             and Rate. Truck, Carrier and Date are optional.
           </p>
+                    <input ref={aiRef} type="file" accept=".pdf,image/*" onChange={onAiFile} className="hidden" />
+          <button
+            onClick={() => aiRef.current?.click()}
+            disabled={aiBusy}
+            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-sky-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-sky-700 active:scale-[0.98] disabled:opacity-70"
+          >
+            {aiBusy ? (
+              <>
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                Reading, this takes a few seconds
+              </>
+            ) : (
+              <>
+                <Sparkles className="w-4 h-4" />
+                Read a PDF or photo with AI
+              </>
+            )}
+          </button>
+          {aiMsg && <p className="text-sm rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-2">{aiMsg}</p>}
+          {aiRows.length > 0 && (
+            <div onKeyDown={enterNext()} className="space-y-2">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                AI can make mistakes. Check every rate below, edit any box or untick a row.
+              </p>
+              {aiRows.map((r, i) => (
+                <div
+                  key={i}
+                  className="rounded-xl border border-slate-200 dark:border-slate-700 p-2 grid grid-cols-[auto_1fr_1fr] gap-2 items-center"
+                >
+                  <input
+                    type="checkbox"
+                    checked={r.on}
+                    onChange={(e) => updateAiRow(i, { on: e.target.checked })}
+                    className="w-5 h-5 accent-sky-600"
+                  />
+                  <input className={input + " !py-2 !text-sm"} enterKeyHint="next" value={r.from} onChange={(e) => updateAiRow(i, { from: e.target.value })} />
+                  <input className={input + " !py-2 !text-sm"} enterKeyHint="next" value={r.to} onChange={(e) => updateAiRow(i, { to: e.target.value })} />
+                  <span />
+                  <input className={input + " !py-2 !text-sm"} enterKeyHint="next" placeholder="Truck" value={r.truckType} onChange={(e) => updateAiRow(i, { truckType: e.target.value })} />
+                  <input className={input + " !py-2 !text-sm"} enterKeyHint="next" inputMode="decimal"placeholder={`Rate ${loadAppSettings().currency}`} onChange={(e) => updateAiRow(i, { rate: cleanNumber(e.target.value) })} />
+                  <span />
+                  <input className={input + " !py-2 !text-sm"} enterKeyHint="next" placeholder="Carrier" value={r.carrier} onChange={(e) => updateAiRow(i, { carrier: e.target.value })} />
+                  <input className={input + " !py-2 !text-sm"} enterKeyHint="next" placeholder="Note" value={r.note} onChange={(e) => updateAiRow(i, { note: e.target.value })} />
+                </div>
+              ))}
+              <button
+                onClick={saveAiRows}
+                className="w-full rounded-xl bg-sky-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-sky-700 active:scale-[0.98]"
+              >
+                Save selected rates
+              </button>
+            </div>
+          )}
           <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv,.txt,.tsv" onChange={onFile} className="hidden" />
           <button
             onClick={() => fileRef.current?.click()}
