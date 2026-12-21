@@ -34,6 +34,7 @@ import AnimatedNumber from "./AnimatedNumber";
 import { useAuth } from "./auth";
 import { findDistance } from "./distance";
 import { checkAcceptedQuotes } from "./quoteLink";
+import { loadBookings } from "./bookings";
 type View = "calc" | "lanes" | "quotes" | "records" | "settings";
 
 type LtlMethod = "cbm" | "weight" | "pallet" | "ldm" | "class";
@@ -190,7 +191,34 @@ export default function App() {
     if (actualWeight <= 0) return volumetricWeight;
     return Math.max(actualWeight, volumetricWeight);
   }, [actualWeight, volumetricWeight]);
-
+  // Red dot on Records when a new booking appears; clears when you open the Bookings tab
+  const [unseenBookings, setUnseenBookings] = useState(0);
+  useEffect(() => {
+    const KEY = "fletz.bookingsSeenAt";
+    function sync() {
+      let seen = "";
+      try {
+        seen = localStorage.getItem(KEY) || "";
+      } catch {
+        /* storage unavailable */
+      }
+      const now = new Date().toISOString();
+      // first run, or the Bookings tab is open: everything counts as seen
+      if (!seen || (view === "records" && recordsTab === "bookings")) {
+        try {
+          localStorage.setItem(KEY, now);
+        } catch {
+          /* storage unavailable */
+        }
+        setUnseenBookings(0);
+        return;
+      }
+      setUnseenBookings(loadBookings().filter((b) => b.createdAt > seen).length);
+    }
+    sync();
+    const t = window.setInterval(sync, 1500);
+    return () => window.clearInterval(t);
+  }, [view, recordsTab]);
   // Opening Saved Quotes clears the number; leaving it clears the highlighted quote
   useEffect(() => {
     if (view === "quotes") setUnseenQuotes(0);
@@ -716,6 +744,7 @@ export default function App() {
                     <Icon className="w-[18px] h-[18px]" />
                     {t.label}
                     {id === "quotes" && <NavBadge count={unseenQuotes} className="ml-auto" />}
+                    {id === "records" && <NavDot show={unseenBookings > 0} className="ml-1" />}
                   </button>
                 );
               })}
@@ -1321,6 +1350,7 @@ export default function App() {
                 <span className="relative">
                   <Icon className="w-5 h-5" />
                   {id === "quotes" && <NavBadge count={unseenQuotes} className="absolute -top-2 -right-3" />}
+                 {id === "records" && <NavDot show={unseenBookings > 0} className="absolute -top-0.5 -right-1" />}
                 </span>
                 <span className="text-center leading-tight px-0.5">{t.label}</span>
               </button>
@@ -1346,7 +1376,15 @@ export default function App() {
     </div>
   );
 }
-
+// Small red blinking dot (shown only when there is something new)
+function NavDot({ show, className = "" }: { show: boolean; className?: string }) {
+  if (!show) return null;
+  return (
+    <span
+      className={`inline-block h-2.5 w-2.5 rounded-full bg-red-500 shadow-[0_0_8px_2px_rgba(239,68,68,0.7)] animate-pulse ${className}`}
+    />
+  );
+}
 // Small glowing number shown next to a tab (hidden when the count is 0)
 function NavBadge({ count, className = "" }: { count: number; className?: string }) {
   if (count <= 0) return null;
