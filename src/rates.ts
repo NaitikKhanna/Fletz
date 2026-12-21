@@ -12,6 +12,9 @@ export type Rates = {
   ratePerPallet: number;
   ratePerLdm: number;
   ratePerCwt: number;
+  kgPerM3: number;
+  ltlMinimum: number;
+  fuelPercent: number;
   driverCharge: number;
   marginPercent: number;
   minimumPrice: number;
@@ -34,6 +37,9 @@ export const DEFAULT_RATES: Rates = {
   ratePerPallet: 0,
   ratePerLdm: 0,
   ratePerCwt: 0,
+  kgPerM3: 0,
+  ltlMinimum: 0,
+  fuelPercent: 0,
   driverCharge: 1000,
   marginPercent: 10,
   minimumPrice: 0,
@@ -61,6 +67,9 @@ export function loadRates(): Rates {
       ratePerPallet?: unknown;
       ratePerLdm?: unknown;
       ratePerCwt?: unknown;
+      kgPerM3?: unknown;
+      ltlMinimum?: unknown;
+      fuelPercent?: unknown;
       driverCharge?: unknown;
       marginPercent?: unknown;
       minimumPrice?: unknown;
@@ -98,7 +107,10 @@ export function loadRates(): Rates {
         ratePerPallet: typeof parsed.ratePerPallet === "number" ? parsed.ratePerPallet : 0,
         ratePerLdm: typeof parsed.ratePerLdm === "number" ? parsed.ratePerLdm : 0,
         ratePerCwt: typeof parsed.ratePerCwt === "number" ? parsed.ratePerCwt : 0,
-      driverCharge:
+        kgPerM3: typeof parsed.kgPerM3 === "number" ? parsed.kgPerM3 : 0,
+        ltlMinimum: typeof parsed.ltlMinimum === "number" ? parsed.ltlMinimum : 0,
+        fuelPercent: typeof parsed.fuelPercent === "number" ? parsed.fuelPercent : 0,
+        driverCharge:
         typeof parsed.driverCharge === "number" ? parsed.driverCharge : DEFAULT_RATES.driverCharge,
       marginPercent:
         typeof parsed.marginPercent === "number"

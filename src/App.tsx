@@ -176,10 +176,11 @@ export default function App() {
 
   // Volumetric weight (common road formula: cm³ / 5000)
   // L/B/H are in meters → convert to cm
-  const volumetricWeight = useMemo(() => {
+    const volumetricWeight = useMemo(() => {
     if (volume == null || volume <= 0) return null;
-    return (volume * 100 * 100 * 100) / 5000; // kg
-  }, [volume]);
+    // your own kg per m³ if you set one, otherwise the common road formula (cm³ / 5000)
+    return rates.kgPerM3 > 0 ? volume * rates.kgPerM3 : (volume * 100 * 100 * 100) / 5000; // kg
+  }, [volume, rates.kgPerM3]);
 
   const actualWeight = parseFloat(form.weight) || 0;
 
@@ -380,8 +381,16 @@ export default function App() {
                       },
                       ...driverLine,
                     ];
+        const baseSum = baseLines.reduce((s, c) => s + c.amount, 0);
+    const minTopUp =
+      !isFTL && carrierRate <= 0 && rates.ltlMinimum > 0 && baseSum < rates.ltlMinimum
+        ? rates.ltlMinimum - baseSum
+        : 0;
+    const fuelAmount = rates.fuelPercent > 0 ? ((baseSum + minTopUp) * rates.fuelPercent) / 100 : 0;
     const charges: ChargeLine[] = [
       ...baseLines,
+      ...(minTopUp > 0 ? [{ label: "Minimum charge", amount: minTopUp }] : []),
+      ...(fuelAmount > 0 ? [{ label: `Fuel surcharge (${rates.fuelPercent}%)`, amount: fuelAmount }] : []),
       ...(toll > 0 ? [{ label: "Toll", amount: toll }] : []),
       ...(loading > 0 ? [{ label: "Loading and unloading", amount: loading }] : []),
       ...(waiting > 0 ? [{ label: "Waiting charge", amount: waiting }] : []),

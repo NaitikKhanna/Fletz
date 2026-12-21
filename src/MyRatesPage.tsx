@@ -45,7 +45,7 @@ export default function MyRatesPage({ onSaved }: Props) {
   }
 
   function updateShared(
-    key: "ratePerCubicMeter" | "ratePerKg" | "ratePerPallet" | "ratePerLdm" | "ratePerCwt" | "driverCharge" | "marginPercent" | "minimumPrice",
+    key: "ratePerCubicMeter" | "ratePerKg" | "ratePerPallet" | "ratePerLdm" | "ratePerCwt" | "driverCharge" | "marginPercent" | "minimumPrice"| "kgPerM3" | "ltlMinimum" | "fuelPercent",
     value: string,
   ) {
     const n = parseFloat(value);
@@ -64,6 +64,9 @@ export default function MyRatesPage({ onSaved }: Props) {
       ...loadRates(),
       ratePerCubicMeter: draft.ratePerCubicMeter,
       ratePerKg: draft.ratePerKg,
+      kgPerM3: draft.kgPerM3,
+      ltlMinimum: draft.ltlMinimum,
+      fuelPercent: draft.fuelPercent,
       ratePerPallet: draft.ratePerPallet,
       ratePerLdm: draft.ratePerLdm,
       ratePerCwt: draft.ratePerCwt,
@@ -83,6 +86,9 @@ export default function MyRatesPage({ onSaved }: Props) {
       driverCharge: d.driverCharge,
       marginPercent: d.marginPercent,
       minimumPrice: d.minimumPrice,
+      kgPerM3: d.kgPerM3,
+      ltlMinimum: d.ltlMinimum,
+      fuelPercent: d.fuelPercent,
     };
     setDraft((cur) => ({ ...cur, ...extras }));
     saveRates({ ...loadRates(), ...extras });
@@ -189,6 +195,34 @@ export default function MyRatesPage({ onSaved }: Props) {
             value={draft.minimumPrice}
             onChange={(v) => updateShared("minimumPrice", v)}
           />
+                    <details className="rounded-xl border border-slate-200 dark:border-slate-700 px-4 py-3">
+            <summary className="cursor-pointer text-sm font-medium text-slate-700 dark:text-slate-300">
+              Advanced (optional)
+            </summary>
+            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+              Leave blank if you don't use them.
+            </p>
+            <div className="space-y-4 pt-3">
+              <SharedField
+                label="Volume to weight (partial loads)"
+                suffix="kg/m³"
+                value={draft.kgPerM3}
+                onChange={(v) => updateShared("kgPerM3", v)}
+              />
+              <SharedField
+                label="Minimum charge (partial loads)"
+                suffix={settings.currency}
+                value={draft.ltlMinimum}
+                onChange={(v) => updateShared("ltlMinimum", v)}
+              />
+              <SharedField
+                label="Fuel surcharge"
+                suffix="%"
+                value={draft.fuelPercent}
+                onChange={(v) => updateShared("fuelPercent", v)}
+              />
+            </div>
+          </details>
         </div>
 
         <div className="flex gap-3 pt-1">
