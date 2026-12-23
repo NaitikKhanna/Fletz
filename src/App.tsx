@@ -814,7 +814,7 @@ export default function App() {
             </div>
 
             {/* Distance */}
-                     <Field label="Distance" icon={<Ruler className="w-4 h-4" />} busy={distSearching}>
+                  <Field label={`Distance (${unit})`} icon={<Ruler className="w-4 h-4" />} busy={distSearching}>
               <input
                 type="text"
                 inputMode="decimal"
