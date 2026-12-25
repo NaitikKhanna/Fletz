@@ -13,6 +13,9 @@ import {
   Settings as SettingsIcon,
   ArrowLeftRight,
   ChevronDown,
+  Plane,
+  Ship,
+  Sparkles,
 } from "lucide-react";
 import SettingsHub from "./SettingsHub";
 import RecordsPage from "./RecordsPage";
@@ -68,6 +71,41 @@ const EMPTY_FORM = {
   truckType: "",
 };
 type TruckTypeFromRates = string;
+
+type TransportMode = "road" | "air" | "ocean";
+
+const INTEREST_KEY = "fletz.modeInterest";
+
+type ModeInterest = {
+  air: boolean;
+  ocean: boolean;
+  airAt?: string;
+  oceanAt?: string;
+};
+
+function loadModeInterest(): ModeInterest {
+  try {
+    const raw = localStorage.getItem(INTEREST_KEY);
+    if (!raw) return { air: false, ocean: false };
+    const parsed = JSON.parse(raw);
+    return {
+      air: !!parsed.air,
+      ocean: !!parsed.ocean,
+      airAt: typeof parsed.airAt === "string" ? parsed.airAt : undefined,
+      oceanAt: typeof parsed.oceanAt === "string" ? parsed.oceanAt : undefined,
+    };
+  } catch {
+    return { air: false, ocean: false };
+  }
+}
+
+function saveModeInterest(next: ModeInterest) {
+  try {
+    localStorage.setItem(INTEREST_KEY, JSON.stringify(next));
+  } catch {
+    // storage unavailable
+  }
+}
 
 // Keeps only digits and one decimal point (fixes glitchy number inputs)
 function cleanNumber(v: string) {
@@ -135,6 +173,8 @@ export default function App() {
   const cameFromPrompt = useRef(false);
   const [flip, setFlip] = useState(false);
   const [showLtlMenu, setShowLtlMenu] = useState(false);
+  const [transportMode, setTransportMode] = useState<TransportMode>("road");
+  const [modeInterest, setModeInterest] = useState<ModeInterest>(loadModeInterest);
   const [quoteNumber, setQuoteNumber] = useState("");
   const [editing, setEditing] = useState(false);
   const [quote, setQuote] = useState<{
@@ -622,7 +662,25 @@ export default function App() {
     setPrice(null);
     setQuote(null);
     setEditing(false);
+    setTransportMode("road");
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function requestEarlyAccess(mode: "air" | "ocean") {
+    if (modeInterest[mode]) return;
+    const next: ModeInterest = {
+      ...modeInterest,
+      [mode]: true,
+      [`${mode}At`]: new Date().toISOString(),
+    };
+    setModeInterest(next);
+    saveModeInterest(next);
+    setToast({
+      message:
+        mode === "air"
+          ? "You're on the Air early-access list. We'll prioritise this."
+          : "You're on the Ocean early-access list. We'll prioritise this.",
+    });
   }
 
   // New quote that keeps the customer and truck type (quick repeat quotes)
@@ -798,6 +856,99 @@ export default function App() {
               else calculate();
             }}
           >
+            {/* Transport mode */}
+            <div>
+              <div className="flex items-center gap-2 mb-2">
+                <Truck className="w-4 h-4 text-slate-400" />
+                <span className="text-sm font-medium text-slate-700 dark:text-slate-300">
+                  Transport mode
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setTransportMode("road")}
+                  className={`rounded-xl border-2 px-3 py-3 text-sm font-semibold transition active:scale-[0.97] flex flex-col items-center gap-1 ${
+                    transportMode === "road"
+                      ? "border-teal-500 bg-teal-50 dark:bg-teal-500/10 text-teal-700 dark:text-teal-300"
+                      : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                  }`}
+                >
+                  <Truck className="w-4 h-4" />
+                  Road
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTransportMode("air")}
+                  className={`rounded-xl border-2 px-3 py-3 text-sm font-semibold transition active:scale-[0.97] flex flex-col items-center gap-1 ${
+                    transportMode === "air"
+                      ? "border-orange-500 bg-orange-50 dark:bg-orange-500/10 text-orange-700 dark:text-orange-300"
+                      : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                  }`}
+                >
+                  <Plane className="w-4 h-4" />
+                  <span>
+                    Air <span className="text-[10px] font-medium opacity-80">(Soon)</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTransportMode("ocean")}
+                  className={`rounded-xl border-2 px-3 py-3 text-sm font-semibold transition active:scale-[0.97] flex flex-col items-center gap-1 ${
+                    transportMode === "ocean"
+                      ? "border-orange-500 bg-orange-50 dark:bg-orange-500/10 text-orange-700 dark:text-orange-300"
+                      : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+                  }`}
+                >
+                  <Ship className="w-4 h-4" />
+                  <span>
+                    Ocean <span className="text-[10px] font-medium opacity-80">(Soon)</span>
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {/* Coming soon panel for Air / Ocean */}
+            {transportMode !== "road" && (
+              <div className="rounded-2xl border-2 border-dashed border-orange-300 dark:border-orange-500/40 bg-orange-50/80 dark:bg-orange-500/5 p-5 text-center">
+                <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-orange-100 dark:bg-orange-500/20 text-orange-600 dark:text-orange-300">
+                  {transportMode === "air" ? (
+                    <Plane className="w-6 h-6" />
+                  ) : (
+                    <Ship className="w-6 h-6" />
+                  )}
+                </div>
+                <h3 className="text-base font-bold text-slate-800 dark:text-slate-100">
+                  {transportMode === "air" ? "Air" : "Ocean"} quoting is currently in process
+                </h3>
+                <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-400 max-w-sm mx-auto">
+                  We&apos;re building this next. Request early access so we know how many people want it and can prioritise the work.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => requestEarlyAccess(transportMode)}
+                  disabled={modeInterest[transportMode]}
+                  className={`mt-4 inline-flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition active:scale-[0.97] ${
+                    modeInterest[transportMode]
+                      ? "bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400 cursor-default"
+                      : "bg-orange-500 hover:bg-orange-600 text-white shadow-sm"
+                  }`}
+                >
+                  <Sparkles className="w-4 h-4" />
+                  {modeInterest[transportMode]
+                    ? "You're on the list ✓"
+                    : "Request early access"}
+                </button>
+                {modeInterest[transportMode] && (
+                  <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                    Thanks — we&apos;ll prioritise {transportMode === "air" ? "Air" : "Ocean"} based on interest.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {transportMode === "road" && (
+            <>
             {/* Customer name */}
             <Field label="Customer name" icon={<User className="w-4 h-4" />}>
               <input
@@ -1163,6 +1314,8 @@ export default function App() {
                 Reset
               </button>
             </div>
+            </>
+            )}
           </div>
           )}
                   {showResult && (
