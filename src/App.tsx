@@ -503,9 +503,13 @@ export default function App() {
     const { customerCharges: charges, taxAmount, total } = q;
     setQuote(q);
     setPrice(total);
-    const savedId = String(Date.now());
+        const reuseId =
+      editing && lastSavedId.current && loadSavedQuotes().some((x) => x.id === lastSavedId.current)
+        ? lastSavedId.current
+        : null;
+    const savedId = reuseId ?? String(Date.now());
     lastSavedId.current = savedId;
-    addSavedQuote({
+    const savedData = {
       id: savedId,
       date: new Date().toISOString(),
       customerName: form.customerName,
@@ -540,12 +544,21 @@ export default function App() {
         gstNumber: appSettings.gstNumber,
         validityDays: appSettings.validityDays,
       }),
-    });
+        };
+    if (reuseId) {
+      // editing a quote you already saved: update it instead of making a new one
+      const patch: Partial<typeof savedData> = { ...savedData };
+      delete patch.id;
+      delete patch.date;
+      updateSavedQuote(reuseId, patch);
+    } else {
+      addSavedQuote(savedData);
+    }
     ensureCustomer(form.customerName);
     setQuoteNumber((loadSavedQuotes().find((x) => x.id === savedId) as { number?: string } | undefined)?.number ?? "");
-    setUnseenQuotes((n) => n + 1);
+        if (!reuseId) setUnseenQuotes((n) => n + 1);
     setToast({
-        message: "Quote saved",
+        message: reuseId ? "Quote updated" : "Quote saved",
         actionLabel: "Tap to preview",
         onAction: () => {
           setFocusQuoteId(savedId);
