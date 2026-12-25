@@ -28,6 +28,7 @@ export type SavedQuote = {
   breadth?: string;
   height?: string;
   bookingId?: string;
+  edited?: boolean;
 };
 
 const KEY = "fletz.savedQuotes";

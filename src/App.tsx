@@ -545,12 +545,26 @@ export default function App() {
         validityDays: appSettings.validityDays,
       }),
         };
-    if (reuseId) {
-      // editing a quote you already saved: update it instead of making a new one
-      const patch: Partial<typeof savedData> = { ...savedData };
-      delete patch.id;
-      delete patch.date;
-      updateSavedQuote(reuseId, patch);
+        if (reuseId) {
+      // editing a saved quote: update it, and mark it as edited only if something changed
+      const old = loadSavedQuotes().find((x) => x.id === reuseId);
+      const changed =
+        !old ||
+        old.customerName !== savedData.customerName ||
+        old.pickup !== savedData.pickup ||
+        old.drop !== savedData.drop ||
+        old.truckType !== savedData.truckType ||
+        (old.distance ?? "") !== savedData.distance ||
+        (old.length ?? "") !== savedData.length ||
+        (old.breadth ?? "") !== savedData.breadth ||
+        (old.height ?? "") !== savedData.height ||
+        Math.abs(old.total - savedData.total) > 0.005;
+      if (changed) {
+        const patch: Partial<typeof savedData> & { edited?: boolean } = { ...savedData, edited: true };
+        delete patch.id;
+        delete patch.date;
+        updateSavedQuote(reuseId, patch);
+      }
     } else {
       addSavedQuote(savedData);
     }

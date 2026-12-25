@@ -162,6 +162,9 @@ export default function QuotesPage({
                     {q.number && (
                       <span className="ml-2 text-xs font-medium text-slate-400">{q.number}</span>
                     )}
+                                        {q.edited && (
+                      <span className="ml-1 text-xs font-medium text-slate-400">(Edited)</span>
+                    )}
                   </p>
                   <p className="text-sm text-slate-500 dark:text-slate-400">
                     {q.pickup} to {q.drop} · {q.truckType}
