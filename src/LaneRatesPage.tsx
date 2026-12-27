@@ -51,6 +51,7 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
   const truckTypes = getTruckTypes();
   const [list, setList] = useState<LaneRate[]>(loadLaneRates);
   const [search, setSearch] = useState("");
+  const [tab, setTab] = useState<"ask" | "add" | "saved">("ask");
 
   // Request rate (message to a carrier)
   const [req, setReq] = useState({
@@ -75,7 +76,8 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
   const [pasted, setPasted] = useState("");
   const [importMsg, setImportMsg] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-    // AI reading of PDFs and photos
+
+  // AI reading of PDFs and photos
   const aiRef = useRef<HTMLInputElement>(null);
   const [aiBusy, setAiBusy] = useState(false);
   const [aiRows, setAiRows] = useState<AiRow[]>([]);
@@ -120,6 +122,7 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
     setSearch("");
     setShowAdd(false);
     setShowImport(false);
+    setTab("saved");
     setImportMsg(null);
     window.setTimeout(() => listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
   }
@@ -284,6 +287,7 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
     reader.onload = () => runImport([String(reader.result || "")]);
     reader.readAsText(file);
   }
+
   // ----- AI reading of a PDF or photo -----
   async function onAiFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -341,6 +345,7 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
     setAiRows([]);
     setAiMsg(null);
   }
+
   const q = search.trim().toLowerCase();
   const shown = list.filter(
     (r) =>
@@ -359,6 +364,45 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
         </p>
       </div>
 
+      {/* Toggle: Ask a carrier / Add rates / Saved rates */}
+      <div className="grid grid-cols-3 gap-2">
+        <button
+          type="button"
+          onClick={() => setTab("ask")}
+          className={`rounded-xl border-2 px-2 py-3 text-sm font-semibold leading-tight transition active:scale-[0.97] ${
+            tab === "ask"
+              ? "border-sky-500 bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-300"
+              : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+          }`}
+        >
+          Ask carrier
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("add")}
+          className={`rounded-xl border-2 px-2 py-3 text-sm font-semibold leading-tight transition active:scale-[0.97] ${
+            tab === "add"
+              ? "border-sky-500 bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-300"
+              : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+          }`}
+        >
+          Add rates
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("saved")}
+          className={`rounded-xl border-2 px-2 py-3 text-sm font-semibold leading-tight transition active:scale-[0.97] ${
+            tab === "saved"
+              ? "border-sky-500 bg-sky-50 dark:bg-sky-500/10 text-sky-700 dark:text-sky-300"
+              : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
+          }`}
+        >
+          Saved rates ({list.length})
+        </button>
+      </div>
+
+      {tab === "ask" && (
+      <>
       {/* Request rate */}
       <div
         onKeyDown={enterNext()}
@@ -459,6 +503,11 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
         </p>
       </div>
 
+      </>
+      )}
+
+      {tab === "add" && (
+      <>
       {/* Paste a carrier's WhatsApp reply */}
       <div
         onKeyDown={enterNext()}
@@ -654,7 +703,7 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
             Upload an Excel or CSV file, or copy the cells from Excel and paste them here. Each row needs From, To
             and Rate. Truck, Carrier and Date are optional.
           </p>
-                    <input ref={aiRef} type="file" accept=".pdf,image/*" onChange={onAiFile} className="hidden" />
+          <input ref={aiRef} type="file" accept=".pdf,image/*" onChange={onAiFile} className="hidden" />
           <button
             onClick={() => aiRef.current?.click()}
             disabled={aiBusy}
@@ -693,7 +742,7 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
                   <input className={input + " !py-2 !text-sm"} enterKeyHint="next" value={r.to} onChange={(e) => updateAiRow(i, { to: e.target.value })} />
                   <span />
                   <input className={input + " !py-2 !text-sm"} enterKeyHint="next" placeholder="Truck" value={r.truckType} onChange={(e) => updateAiRow(i, { truckType: e.target.value })} />
-                  <input className={input + " !py-2 !text-sm"} enterKeyHint="next" inputMode="decimal"placeholder={`Rate ${loadAppSettings().currency}`} onChange={(e) => updateAiRow(i, { rate: cleanNumber(e.target.value) })} />
+                  <input className={input + " !py-2 !text-sm"} enterKeyHint="next" inputMode="decimal" placeholder={`Rate ${loadAppSettings().currency}`} value={r.rate} onChange={(e) => updateAiRow(i, { rate: cleanNumber(e.target.value) })} />
                   <span />
                   <input className={input + " !py-2 !text-sm"} enterKeyHint="next" placeholder="Carrier" value={r.carrier} onChange={(e) => updateAiRow(i, { carrier: e.target.value })} />
                   <input className={input + " !py-2 !text-sm"} enterKeyHint="next" placeholder="Note" value={r.note} onChange={(e) => updateAiRow(i, { note: e.target.value })} />
@@ -742,7 +791,11 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
         </div>
       )}
 
+      </>
+      )}
+
       {/* Saved rates */}
+      {tab === "saved" && (
       <div ref={listRef} className="space-y-3 scroll-mt-20">
         <div className="flex items-center justify-between">
           <h3 className="font-semibold">Saved rates ({list.length})</h3>
@@ -814,6 +867,7 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
           <p className="text-sm text-slate-500 text-center">Nothing matches your search.</p>
         )}
       </div>
+      )}
       {toast && (
         <Toast
           key={toast.id}
