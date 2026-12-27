@@ -63,6 +63,7 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
     phone: "",
   });
   const [copied, setCopied] = useState(false);
+  const msgRef = useRef<HTMLTextAreaElement>(null);
   const [customMsg, setCustomMsg] = useState<string | null>(null);
   const company = loadAppSettings().companyName?.trim() || "";
 
@@ -465,7 +466,24 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
           onChange={(e) => setReq({ ...req, phone: e.target.value })}
         />
 
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs text-slate-500 dark:text-slate-400">You can edit this message before sending.</p>
+          <button
+            type="button"
+            onClick={() => {
+              setCustomMsg("");
+              window.setTimeout(() => msgRef.current?.focus(), 0);
+            }}
+            aria-label="Clear message"
+            title="Clear message"
+            className="shrink-0 inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-red-600 active:scale-95"
+          >
+            <Trash2 className="w-4 h-4" />
+            Clear
+          </button>
+        </div>
         <textarea
+          ref={msgRef}
           className={input + " min-h-[170px] text-sm"}
           value={message}
           onChange={(e) => setCustomMsg(e.target.value)}
