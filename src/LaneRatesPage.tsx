@@ -516,8 +516,16 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
             {copied ? "Copied" : "Copy"}
           </button>
         </div>
-        <p className="text-xs text-slate-500 dark:text-slate-400">
-          When the carrier replies, add their rate below so it fills your next quote automatically.
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+          When the carrier replies, paste it in{" "}
+          <button
+            type="button"
+            onClick={() => setTab("add")}
+            className="font-semibold text-sky-700 dark:text-sky-300 underline underline-offset-2"
+          >
+            Add rates
+          </button>{" "}
+          and it fills your next quote automatically.
         </p>
       </div>
 
