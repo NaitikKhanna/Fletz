@@ -376,7 +376,7 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
               : "border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
           }`}
         >
-          Ask carrier
+          Ask rate
         </button>
         <button
           type="button"
