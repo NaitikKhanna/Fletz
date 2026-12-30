@@ -30,6 +30,12 @@ export type QuoteInput = {
   gstNumber?: string;
   terms?: string;
   validityDays?: number;
+  companyPhone?: string;
+  companyEmail?: string;
+  companyAddress?: string;
+  paymentDetails?: string;
+  brandColor?: string;
+  buy?: number;
 };
 
 export function buildQuoteText(p: QuoteInput) {
@@ -121,8 +127,9 @@ export default function QuoteCard(props: QuoteInput & { localQuoteId?: string })
       };
       const link = await getOrCreateQuoteLink(props.localQuoteId || "", data, props.validityDays);
       const company = (props.companyName || "").trim();
+      const validNote = validTill ? ` Valid till ${validTill}.` : "";
       const text = link
-        ? `Hi ${props.customerName}, here is your quote${company ? " from " + company : ""} for ${money(props.totalPrice)}. View and accept it here: ${link}`
+        ? `Hi ${props.customerName}, here is your quote${company ? " from " + company : ""}: ${money(props.totalPrice)}.${validNote} View and accept it here: ${link}`
         : quoteText;
       const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
       if (w) w.location.href = url;
@@ -169,6 +176,12 @@ export default function QuoteCard(props: QuoteInput & { localQuoteId?: string })
         <p className="text-base font-semibold text-slate-900">
           Quote for {props.customerName}
         </p>
+        {typeof props.buy === "number" && props.buy > 0 && (
+          <p className="text-xs text-slate-500">
+            Buy: {money(props.buy)} · Sell: {money(props.totalPrice)} · Margin: {" "}
+            {money(props.totalPrice - props.buy)} ({Math.round(((props.totalPrice - props.buy) / props.buy) * 100)}%)
+          </p>
+        )}
         <p>Route: {props.pickup} to {props.drop}</p>
         <p>Distance: {props.distance} {u}</p>
         <p>

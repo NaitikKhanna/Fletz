@@ -7,6 +7,13 @@ type PdfQuote = QuoteInput & { validTill?: string };
 
 const safe = (s: string) => s.replace(/[^\x20-\x7E\xA0-\xFF]/g, "?");
 
+function hexToRgb(hex: string): { r: number; g: number; b: number } | null {
+  const m = /^#?([0-9a-fA-F]{6})$/.exec(hex || "");
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  return { r: ((n >> 16) & 255) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255 };
+}
+
 function dataUrlToBytes(dataUrl: string): Uint8Array {
   const bin = atob(dataUrl.split(",")[1] || "");
   const out = new Uint8Array(bin.length);
@@ -23,8 +30,8 @@ export async function buildQuotePdf(q: PdfQuote): Promise<Uint8Array> {
   const W = 595.28;
   const H = 841.89;
   const M = 40;
+  const brand = hexToRgb(q.brandColor || "") ?? rgb(0.059, 0.553, 0.431);
   const dark = rgb(0.059, 0.09, 0.165);
-  const teal = rgb(0.078, 0.722, 0.651);
   const grey = rgb(0.4, 0.45, 0.52);
   const line = rgb(0.88, 0.9, 0.93);
   const black = rgb(0.1, 0.12, 0.16);
@@ -83,11 +90,14 @@ export async function buildQuotePdf(q: PdfQuote): Promise<Uint8Array> {
     }
   }
   const company = (q.companyName || "").trim();
-  text(company || "Quotation", textX, H - 46, 18, bold, rgb(1, 1, 1));
-  if (q.gstNumber && q.gstNumber.trim() !== "") {
-    text(`${q.taxLabel} No: ${q.gstNumber.trim()}`, textX, H - 64, 9, font, rgb(0.8, 0.84, 0.9));
-  }
-  textRight("QUOTATION", W - M, H - 40, 13, bold, teal);
+  text(company || "Quotation", textX, H - 40, 18, bold, rgb(1, 1, 1));
+  const contactLines: string[] = [];
+  if (q.gstNumber && q.gstNumber.trim() !== "") contactLines.push(`${q.taxLabel} No: ${q.gstNumber.trim()}`);
+  if (q.companyPhone && q.companyPhone.trim() !== "") contactLines.push(q.companyPhone.trim());
+  if (q.companyEmail && q.companyEmail.trim() !== "") contactLines.push(q.companyEmail.trim());
+  for (const addrLine of wrap(q.companyAddress || "", 8, W - textX - M)) contactLines.push(addrLine);
+  contactLines.forEach((l, i) => text(l, textX, H - 58 - i * 11, 8, font, rgb(0.8, 0.84, 0.9)));
+  textRight("QUOTATION", W - M, H - 40, 13, bold, brand);
   if (q.quoteNumber) textRight(q.quoteNumber, W - M, H - 57, 10, bold, rgb(1, 1, 1));
   if (q.quoteDate) textRight(`Date: ${q.quoteDate}`, W - M, H - 72, 9, font, rgb(0.8, 0.84, 0.9));
   y = H - bandH - 34;
@@ -120,8 +130,8 @@ export async function buildQuotePdf(q: PdfQuote): Promise<Uint8Array> {
   // ----- Charges table -----
   ensure(60);
   page.drawRectangle({ x: M, y: y - 6, width: W - 2 * M, height: 22, color: rgb(0.95, 0.96, 0.98) });
-  text("DESCRIPTION", M + 8, y + 1, 8, bold, grey);
-  textRight("AMOUNT", W - M - 8, y + 1, 8, bold, grey);
+  text("DESCRIPTION", M + 8, y + 1, 8, bold, brand);
+  textRight("AMOUNT", W - M - 8, y + 1, 8, bold, brand);
   y -= 26;
   const rows: [string, number][] = q.charges.map((c) => [c.label, c.amount]);
   if (q.taxPercent > 0) rows.push([`${q.taxLabel} (${q.taxPercent}%)`, q.taxAmount]);
@@ -134,12 +144,24 @@ export async function buildQuotePdf(q: PdfQuote): Promise<Uint8Array> {
   }
   y -= 4;
   ensure(50);
-  page.drawRectangle({ x: M, y: y - 12, width: W - 2 * M, height: 34, color: dark });
+  page.drawRectangle({ x: M, y: y - 12, width: W - 2 * M, height: 34, color: brand });
   text("TOTAL", M + 12, y - 1, 11, bold, rgb(1, 1, 1));
-  textRight(money(q.totalPrice), W - M - 12, y - 1, 13, bold, teal);
+  textRight(money(q.totalPrice), W - M - 12, y - 1, 13, bold, rgb(1, 1, 1));
   y -= 50;
 
-  // ----- Terms -----
+  // ----- Payment details and terms -----
+  const payment = (q.paymentDetails || "").trim();
+  if (payment) {
+    ensure(40);
+    text("PAYMENT DETAILS", M, y, 8, bold, grey);
+    y -= 16;
+    for (const l of wrap(payment, 9, W - 2 * M)) {
+      ensure(14);
+      text(l, M, y, 9, font, rgb(0.25, 0.3, 0.38));
+      y -= 13;
+    }
+    y -= 8;
+  }
   const terms = (q.terms || "").trim();
   if (terms || (q.validityDays && q.validityDays > 0)) {
     ensure(40);
@@ -156,9 +178,12 @@ export async function buildQuotePdf(q: PdfQuote): Promise<Uint8Array> {
   }
 
   // ----- Footer on every page -----
+  const footerName = (q.companyName || "").trim() || "Quotation";
   doc.getPages().forEach((p, i, all) => {
-    p.drawText(safe(`Prepared with Fletz   |   Page ${i + 1} of ${all.length}`), {
-      x: M,
+    p.drawText(safe(footerName), { x: M, y: 28, size: 8, font, color: grey });
+    const label = safe(`Page ${i + 1} of ${all.length}`);
+    p.drawText(label, {
+      x: W - M - font.widthOfTextAtSize(label, 8),
       y: 28,
       size: 8,
       font,

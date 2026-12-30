@@ -12,6 +12,8 @@ import {
   Ruler,
   Percent,
   Phone,
+  Wallet,
+  Palette,
   CalendarDays,
   Truck,
   Plus,
@@ -358,6 +360,65 @@ export default function SettingsPage({ settings, onChange, section }: Props) {
                 value={settings.gstNumber}
                 onChange={(e) => persist({ ...settings, gstNumber: e.target.value })}
                 placeholder="Shown on your quotes"
+                className={input}
+              />
+            </Section>
+
+            {/* Brand color */}
+            <Section icon={<Palette className="w-4 h-4" />} title="Brand color">
+              <div className="flex items-center gap-3">
+                <input
+                  type="color"
+                  value={settings.brandColor}
+                  onChange={(e) => persist({ ...settings, brandColor: e.target.value })}
+                  className="h-11 w-16 cursor-pointer rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 p-1"
+                />
+                <span className="text-sm font-mono text-slate-500 dark:text-slate-400">
+                  {settings.brandColor}
+                </span>
+              </div>
+              <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                Used for accents on your PDF quote.
+              </p>
+            </Section>
+
+            {/* Contact details (shown on the PDF quote) */}
+            <Section icon={<Phone className="w-4 h-4" />} title="Contact details">
+              <div className="space-y-3">
+                <input
+                  type="tel"
+                  value={settings.companyPhone}
+                  onChange={(e) => persist({ ...settings, companyPhone: e.target.value })}
+                  placeholder="Phone number"
+                  className={input}
+                />
+                <input
+                  type="email"
+                  value={settings.companyEmail}
+                  onChange={(e) => persist({ ...settings, companyEmail: e.target.value })}
+                  placeholder="Email address"
+                  className={input}
+                />
+                <textarea
+                  rows={2}
+                  value={settings.companyAddress}
+                  onChange={(e) => persist({ ...settings, companyAddress: e.target.value })}
+                  placeholder="Business address"
+                  className={input}
+                />
+              </div>
+              <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                Shown at the top of your PDF quote.
+              </p>
+            </Section>
+
+            {/* Payment details */}
+            <Section icon={<Wallet className="w-4 h-4" />} title="Payment details">
+              <textarea
+                rows={3}
+                value={settings.paymentDetails}
+                onChange={(e) => persist({ ...settings, paymentDetails: e.target.value })}
+                placeholder="Shown on your PDF quote. Example: Bank transfer to Acct 123456, IFBI CODE0000. UPI: you@bank"
                 className={input}
               />
             </Section>

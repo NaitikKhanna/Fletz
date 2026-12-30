@@ -15,6 +15,11 @@ export type AppSettings = {
     gstNumber: string;
   terms: string;
   validityDays: number;
+  companyPhone: string;
+  companyEmail: string;
+  companyAddress: string;
+  paymentDetails: string;
+  brandColor: string;
   region: RegionSettings & { trucks: string[] };
 };
 
@@ -37,6 +42,11 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
     gstNumber: "",
   terms: "",
   validityDays: 7,
+  companyPhone: "",
+  companyEmail: "",
+  companyAddress: "",
+  paymentDetails: "",
+  brandColor: "#0f766e",
   region: {
     country: "",
     trucks: [],
@@ -78,6 +88,14 @@ export function loadAppSettings(): AppSettingsView {
             gstNumber: typeof parsed.gstNumber === "string" ? parsed.gstNumber : "",
       terms: typeof parsed.terms === "string" ? parsed.terms : "",
       validityDays: typeof parsed.validityDays === "number" ? parsed.validityDays : 7,
+      companyPhone: typeof parsed.companyPhone === "string" ? parsed.companyPhone : "",
+      companyEmail: typeof parsed.companyEmail === "string" ? parsed.companyEmail : "",
+      companyAddress: typeof parsed.companyAddress === "string" ? parsed.companyAddress : "",
+      paymentDetails: typeof parsed.paymentDetails === "string" ? parsed.paymentDetails : "",
+      brandColor:
+        typeof parsed.brandColor === "string" && /^#[0-9a-fA-F]{6}$/.test(parsed.brandColor)
+          ? parsed.brandColor
+          : "#0f766e",
       region: {
         country: typeof region.country === "string" ? region.country : "",
         currency: (region.currency as CurrencyCode) || "INR",
@@ -99,10 +117,36 @@ export function loadAppSettings(): AppSettingsView {
 }
 
 export function saveAppSettings(settings: AppSettings) {
-   const { theme, companyName, logoDataUrl, region, gstNumber, terms, validityDays } = settings;
+   const {
+    theme,
+    companyName,
+    logoDataUrl,
+    region,
+    gstNumber,
+    terms,
+    validityDays,
+    companyPhone,
+    companyEmail,
+    companyAddress,
+    paymentDetails,
+    brandColor,
+  } = settings;
   store.setItem(
     STORAGE_KEY,
-    JSON.stringify({ theme, companyName, logoDataUrl, region, gstNumber, terms, validityDays })
+    JSON.stringify({
+      theme,
+      companyName,
+      logoDataUrl,
+      region,
+      gstNumber,
+      terms,
+      validityDays,
+      companyPhone,
+      companyEmail,
+      companyAddress,
+      paymentDetails,
+      brandColor,
+    })
   );
 }
 

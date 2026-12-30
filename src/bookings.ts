@@ -39,6 +39,7 @@ export type Booking = {
   deliveryDate: string;
   notes: string;
   createdAt: string;
+  buy?: number; // carrier's rate when known; never invented
 };
 
 export type NewBooking = Omit<Booking, "id" | "number" | "createdAt">;
@@ -101,6 +102,7 @@ export function createBookingFromQuote(q: SavedQuote): Booking {
     distance: q.distance || "",
     cargo: hasCargo ? `${q.length} × ${q.breadth} × ${q.height} m` : "",
     amount: q.total,
+    buy: typeof q.buy === "number" ? q.buy : undefined,
     status: "Pending",
     vehicleNumber: "",
     driverName: "",

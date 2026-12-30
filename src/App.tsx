@@ -135,6 +135,7 @@ const MOBILE_MAIN: View[] = ["calc", "lanes", "quotes", "records"];
 export default function App() {
   const [view, setView] = useState<View>("calc");
   const { enabled, user, openAuth } = useAuth();
+  const canAutoDistance = !enabled || !!user;
   // Sign-up reminder on Saved Quotes: dismiss lasts until the app is closed and reopened
   const [nudgeHidden, setNudgeHidden] = useState(false);
   const [recordsTab, setRecordsTab] = useState<RecordsTab>("bookings");
@@ -288,6 +289,11 @@ export default function App() {
   useEffect(() => {
     const from = form.pickup.trim();
     const to = form.drop.trim();
+    if (!canAutoDistance) {
+      distReq.current++;
+      setDistInfo({ text: "" });
+      return undefined;
+    }
     if (from.length < 3 || to.length < 3) {
       // a place was cleared: stop searching and remove a distance we filled in ourselves
       distReq.current++;
@@ -304,7 +310,7 @@ export default function App() {
     const timer = window.setTimeout(async () => {
       const r = await findDistance(from, to, region.country);
       if (id !== distReq.current) return;
-      if (!r) {
+        if (!r) {
         if (autoDist.current) {
           update("distance", "");
           autoDist.current = false;
@@ -319,7 +325,7 @@ export default function App() {
     }, 900);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [form.pickup, form.drop]);
+  }, [form.pickup, form.drop, canAutoDistance]);
     // Picks up quotes the customer accepted through the link and creates bookings
   useEffect(() => {
     if (!user) return undefined;
@@ -561,6 +567,7 @@ export default function App() {
       length: form.length,
       breadth: form.breadth,
       height: form.height,
+      ...(carrierGiven ? { buy: parseFloat(form.carrierRate) } : {}),
       text: buildQuoteText({
         companyName: appSettings.companyName,
         quoteDate: formatDate(new Date(), region.dateFormat),
@@ -1016,6 +1023,20 @@ export default function App() {
               {distInfo.text && !distSearching && !distFailed && (
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{distInfo.text}</p>
               )}
+              {!canAutoDistance && (
+                <div className="mt-2 flex items-center justify-between gap-2 rounded-xl border border-orange-200 dark:border-orange-500/30 bg-orange-50 dark:bg-orange-500/10 px-3 py-2">
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    Want the distance filled in automatically? Sign in to use that.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={openAuth}
+                    className="shrink-0 rounded-lg bg-orange-500 px-3 py-1.5 text-xs font-semibold text-white active:scale-95"
+                  >
+                    Sign in
+                  </button>
+                </div>
+              )}
             </Field>
                                 {/* Load type: Full truck / Partial load (arrow opens the pricing methods) */}
             <div>
@@ -1378,6 +1399,9 @@ export default function App() {
                     color={BAR_COLORS[taxIdx % BAR_COLORS.length]}
                   />
                 )}
+                {parseFloat(form.carrierRate) > 0 && (
+                  <Row label="Buy rate (carrier)" value={fmt(parseFloat(form.carrierRate))} />
+                )}
                 <Row label={form.loadType === "FTL" ? "Truck type" : "Load"} value={displayTruckLabel} />
               </div>
             </div>
@@ -1416,6 +1440,11 @@ export default function App() {
               gstNumber={appSettings.gstNumber}
               terms={appSettings.terms}
               validityDays={appSettings.validityDays}
+              companyPhone={appSettings.companyPhone}
+              companyEmail={appSettings.companyEmail}
+              companyAddress={appSettings.companyAddress}
+              paymentDetails={appSettings.paymentDetails}
+              brandColor={appSettings.brandColor}
               localQuoteId={lastSavedId.current ?? ""}
             />
             </div>
