@@ -106,8 +106,9 @@ export default function QuoteCard(props: QuoteInput & { localQuoteId?: string })
         : undefined;
     try {
       await downloadQuotePdf({ ...props, validTill });
-    } catch {
-      /* could not create the PDF */
+       } catch (err) {
+      console.error("PDF failed", err);
+      alert("PDF failed: " + (err instanceof Error ? err.message : String(err)));
     }
   }
   async function handleSendLink() {
