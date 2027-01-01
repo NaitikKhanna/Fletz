@@ -12,6 +12,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { enterNext } from "./enterNext";
+import { loadRates } from "./rates";
 import Toast from "./Toast";
 import { readRatesWithAI } from "./aiRead";
 import { getTruckTypes, formatCurrency, loadAppSettings } from "./appSettings";
@@ -47,7 +48,14 @@ Mumbai,Pune,Mini truck,9500,Shree Transport
 Mumbai,Delhi,Large truck,62000,Kumar Carriers
 Chennai,Bangalore,Medium truck,18500,Sai Logistics`;
 
-export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
+export default function LaneRatesPage({
+  prefill,
+  onUse,
+}: {
+  prefill?: RatePrefill;
+  onUse?: (r: LaneRate) => void;
+}) {
+  const margin = loadRates().marginPercent || 0;
   const truckTypes = getTruckTypes();
   const [list, setList] = useState<LaneRate[]>(loadLaneRates);
   const [search, setSearch] = useState("");
@@ -878,7 +886,15 @@ export default function LaneRatesPage({ prefill }: { prefill?: RatePrefill }) {
               {r.note && <div className="text-xs text-slate-500 dark:text-slate-400 truncate">{r.note}</div>}
             </div>
             <div className="text-right">
-              <div className="font-bold text-sky-700 dark:text-sky-300">{money(r.rate)}</div>
+                            <div className="font-bold text-sky-700 dark:text-sky-300">{money(r.rate)}</div>
+              {onUse && (
+                <button
+                  onClick={() => onUse(r)}
+                  className="mt-1 rounded-lg bg-sky-600 px-2.5 py-1 text-xs font-semibold text-white active:scale-95"
+                >
+                  Use in quote{margin > 0 ? ` · sell ${money(r.rate * (1 + margin / 100))}` : ""}
+                </button>
+              )}
               <button
                 className="text-slate-400 hover:text-red-600 p-1"
                 aria-label="Delete rate"

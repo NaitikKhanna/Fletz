@@ -362,7 +362,19 @@ export default function App() {
   );
   const latestLane = laneMatches[0];
   const lowestLane = laneMatches.length > 1 ? laneMatches.reduce((a, b) => (b.rate < a.rate ? b : a)) : null;
-
+  // From Lane Rates: open a fresh quote with this carrier rate filled in
+  function useLaneRate(r: { from: string; to: string; truckType: string; rate: number }) {
+    reset();
+    setForm({
+      ...EMPTY_FORM,
+      pickup: r.from,
+      drop: r.to,
+      truckType: r.truckType || rates.truckTypes[0] || "",
+      carrierRate: String(r.rate),
+    });
+    setView("calc");
+    setToast({ message: "Carrier rate filled in. Add the customer name." });
+  }
   function openRequestRate() {
     const l = parseFloat(form.length);
     const b = parseFloat(form.breadth);
@@ -1521,7 +1533,7 @@ export default function App() {
         />
       )}
       {view === "records" && <RecordsPage tab={recordsTab} onTab={setRecordsTab} />}
-      {view === "lanes" && <LaneRatesPage prefill={requestPrefill} />}
+      {view === "lanes" && <LaneRatesPage prefill={requestPrefill} onUse={useLaneRate} />}
       {view === "settings" && (
         <SettingsHub
         initialPart={ratesPart}
