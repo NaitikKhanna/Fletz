@@ -74,7 +74,19 @@ function buildInvoiceText(inv: Invoice, company: string) {
   ];
   return lines.filter((l, i) => l !== "" || i === 5 || lines[i - 1] !== "").join("\n");
 }
-
+// Polite payment reminder (includes your payment details from Settings)
+function buildReminderText(inv: Invoice, company: string) {
+  const t = invoiceTotals(inv);
+  const pay = (loadAppSettings().paymentDetails || "").trim();
+  return [
+    `Hi ${inv.customerName}, a gentle reminder: invoice ${inv.number} for ${money(t.balance)} was due on ${fmtDate(inv.dueDate)}.`,
+    "Please let us know once it is paid.",
+    pay ? `\nPay to:\n${pay}` : "",
+    company ? `\nThank you,\n${company}` : "Thank you.",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
 // Opens a clean printable page so the user can print it or save it as a PDF
 function printInvoice(inv: Invoice, company: string, logo: string | null | undefined) {
   const t = invoiceTotals(inv);
@@ -672,6 +684,17 @@ export default function InvoicesPage() {
                   <MessageCircle className="w-4 h-4" />
                   WhatsApp
                 </a>
+                {t.balance > 0.005 && inv.dueDate && inv.dueDate < todayStr() && (
+                  <a
+                    href={`https://wa.me/?text=${encodeURIComponent(buildReminderText(inv, company))}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-red-300 px-3.5 py-2 text-sm font-semibold text-red-600 hover:bg-red-50"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    Remind
+                  </a>
+                )}
                 <button
                   onClick={() => printInvoice(inv, company, settings.logoDataUrl)}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-600 px-3.5 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"

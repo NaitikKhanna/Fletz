@@ -18,7 +18,12 @@ function formatRs(n: number) {
 function statusOf(q: SavedQuote): QuoteStatus {
   return q.status ?? "Draft";
 }
-
+// Days since a "Sent" quote was made, only once it is 2+ days old
+function staleDays(q: SavedQuote): number {
+  if (statusOf(q) !== "Sent") return 0;
+  const d = Math.floor((Date.now() - new Date(q.date).getTime()) / 86400000);
+  return d >= 2 ? d : 0;
+}
 type ToastState = { message: string; actionLabel?: string; onAction?: () => void } | null;
 
 export default function QuotesPage({
@@ -217,8 +222,21 @@ export default function QuotesPage({
                 )}
                 {q.bookingId && (
                   <span className="rounded-full bg-green-100 dark:bg-green-500/20 px-3 py-1 text-xs font-semibold text-green-700 dark:text-green-300">
-                    Booked
+                                     Booked
                   </span>
+                )}
+                {staleDays(q) > 0 && (
+                  <a
+                    href={`https://wa.me/?text=${encodeURIComponent(
+                      `Hi ${q.customerName}, just checking if you had a chance to look at our quote${q.number ? " " + q.number : ""} for ${formatRs(q.total)} (${q.pickup} to ${q.drop}). Happy to answer any questions.`
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#25D366] px-3.5 py-1.5 text-xs font-semibold text-white hover:brightness-105"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    Follow up · sent {staleDays(q)}d ago
+                  </a>
                 )}
               </div>
 
