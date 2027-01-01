@@ -18,6 +18,9 @@ import {
   Truck,
   Plus,
   X,
+  Mail,
+  MapPin,
+  
 } from "lucide-react";
 import { AppSettings, saveAppSettings } from "./appSettings";
 import { COUNTRY_PRESETS, CURRENCIES, CurrencyCode, presetFor } from "./region";
@@ -149,7 +152,7 @@ export default function SettingsPage({ settings, onChange, section }: Props) {
 
   return (
     <main className="max-w-2xl mx-auto px-4 py-6 pb-40 sm:pb-32">
-      <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-5 sm:p-6 space-y-6">
+            <div className="bg-white dark:bg-slate-900 rounded-2xl shadow-sm border border-slate-200 dark:border-slate-700 p-5 sm:p-6 space-y-6">
         {section === "region" && (
           <>
             {/* Region */}
@@ -362,6 +365,75 @@ export default function SettingsPage({ settings, onChange, section }: Props) {
                 placeholder="Shown on your quotes"
                 className={input}
               />
+            </Section>
+            
+            {/* Phone */}
+            <Section icon={<Phone className="w-4 h-4" />} title="Company phone">
+              <input
+                type="tel"
+                inputMode="tel"
+                value={settings.companyPhone}
+                onChange={(e) => persist({ ...settings, companyPhone: e.target.value })}
+                placeholder={`${region.phoneCode || "+91"} 98765 43210`}
+                className={input}
+              />
+            </Section>
+
+            {/* Email */}
+            <Section icon={<Mail className="w-4 h-4" />} title="Company email">
+              <input
+                type="email"
+                value={settings.companyEmail}
+                onChange={(e) => persist({ ...settings, companyEmail: e.target.value })}
+                placeholder="you@company.com"
+                className={input}
+              />
+            </Section>
+
+            {/* Address */}
+            <Section icon={<MapPin className="w-4 h-4" />} title="Company address">
+              <textarea
+                rows={3}
+                value={settings.companyAddress}
+                onChange={(e) => persist({ ...settings, companyAddress: e.target.value })}
+                placeholder="Street, city, state, postcode"
+                className={input}
+              />
+            </Section>
+
+            {/* Payment details */}
+            <Section icon={<Wallet className="w-4 h-4" />} title="Payment details">
+              <textarea
+                rows={3}
+                value={settings.paymentDetails}
+                onChange={(e) => persist({ ...settings, paymentDetails: e.target.value })}
+                placeholder="UPI ID, bank name, account number, IFSC"
+                className={input}
+              />
+              <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+                Shown on your quotes so customers know how to pay.
+              </p>
+            </Section>
+
+            {/* Brand color */}
+            <Section icon={<Palette className="w-4 h-4" />} title="Brand color">
+              <div className="flex items-center gap-3">
+                <input
+                  type="color"
+                  value={settings.brandColor || "#0f766e"}
+                  onChange={(e) => persist({ ...settings, brandColor: e.target.value })}
+                  className="h-12 w-16 cursor-pointer rounded-xl border border-slate-300 dark:border-slate-600 bg-transparent p-1"
+                  aria-label="Brand color"
+                />
+                <span className="text-sm text-slate-500 dark:text-slate-400">{settings.brandColor}</span>
+                <button
+                  type="button"
+                  onClick={() => persist({ ...settings, brandColor: "#0f766e" })}
+                  className="ml-auto text-sm font-medium text-slate-500 underline underline-offset-2"
+                >
+                  Reset
+                </button>
+              </div>
             </Section>
 
             {/* Brand color */}

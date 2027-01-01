@@ -12,7 +12,7 @@ export type AppSettings = {
   theme: "light" | "dark";
   companyName: string;
   logoDataUrl: string | null;
-    gstNumber: string;
+  gstNumber: string;
   terms: string;
   validityDays: number;
   companyPhone: string;
@@ -23,8 +23,6 @@ export type AppSettings = {
   region: RegionSettings & { trucks: string[] };
 };
 
-// What loadAppSettings() returns: the saved settings plus flat shortcuts
-// (currency, taxLabel, ...) that the pages use. The shortcuts are never saved.
 export type AppSettingsView = AppSettings & {
   currency: string;
   distanceUnit: RegionSettings["distanceUnit"];
@@ -39,7 +37,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   theme: "light",
   companyName: "",
   logoDataUrl: null,
-    gstNumber: "",
+  gstNumber: "",
   terms: "",
   validityDays: 7,
   companyPhone: "",
@@ -85,7 +83,7 @@ export function loadAppSettings(): AppSettingsView {
       theme: parsed.theme === "dark" ? "dark" : "light",
       companyName: typeof parsed.companyName === "string" ? parsed.companyName : "",
       logoDataUrl: typeof parsed.logoDataUrl === "string" ? parsed.logoDataUrl : null,
-            gstNumber: typeof parsed.gstNumber === "string" ? parsed.gstNumber : "",
+      gstNumber: typeof parsed.gstNumber === "string" ? parsed.gstNumber : "",
       terms: typeof parsed.terms === "string" ? parsed.terms : "",
       validityDays: typeof parsed.validityDays === "number" ? parsed.validityDays : 7,
       companyPhone: typeof parsed.companyPhone === "string" ? parsed.companyPhone : "",
@@ -154,12 +152,9 @@ export function applyTheme(theme: "light" | "dark") {
   document.documentElement.classList.toggle("dark", theme === "dark");
 }
 
-// True until the user picks a country on the first-run screen
 export function isRegionChosen(settings: AppSettings): boolean {
   return settings.region.country !== "";
 }
-
-// ----- Helpers used by the pages -----
 
 export function formatCurrency(n: number) {
   return formatMoney(n, loadAppSettings().region.currency);

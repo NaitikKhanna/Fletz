@@ -589,6 +589,13 @@ export default function App() {
         distanceUnit: unit,
         dateFormat: region.dateFormat,
         gstNumber: appSettings.gstNumber,
+        companyPhone: appSettings.companyPhone,
+        companyAddress: appSettings.companyAddress,
+        companyEmail: appSettings.companyEmail,
+        paymentDetails: appSettings.paymentDetails,
+        brandColor: appSettings.brandColor,
+        logoDataUrl: appSettings.logoDataUrl,
+        terms: appSettings.terms,
         validityDays: appSettings.validityDays,
       }),
         };
