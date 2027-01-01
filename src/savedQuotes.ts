@@ -30,6 +30,7 @@ export type SavedQuote = {
   bookingId?: string;
   edited?: boolean;
   buy?: number; // carrier's rate when known; never invented
+  margin?: number;
 };
 
 const KEY = "fletz.savedQuotes";

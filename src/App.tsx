@@ -132,6 +132,7 @@ const SIDEBAR_GROUPS: { label: string; ids: View[] }[] = [
   { label: "Menu", ids: ["calc", "lanes", "quotes", "records"] },
 ];
 const MOBILE_MAIN: View[] = ["calc", "lanes", "quotes", "records"];
+const r2c = (n: number) => Math.round(n * 100) / 100;
 export default function App() {
   const [view, setView] = useState<View>("calc");
   const { enabled, user, openAuth } = useAuth();
@@ -569,6 +570,9 @@ export default function App() {
         : null;
     const savedId = reuseId ?? String(Date.now());
     lastSavedId.current = savedId;
+        // carrier rate used: remember what it costs you and what you earn (before tax)
+    const buyCost = carrierGiven ? r2c(q.charges.reduce((s, c) => s + c.amount, 0)) : undefined;
+    const profit = buyCost !== undefined ? r2c(total - taxAmount - buyCost) : undefined;
     const savedData = {
       id: savedId,
       date: new Date().toISOString(),
@@ -577,6 +581,8 @@ export default function App() {
       drop: form.drop,
       truckType: displayTruckLabel,
       total,
+      buy: buyCost,
+      margin: profit,
       distance: form.distance,
       length: form.length,
       breadth: form.breadth,

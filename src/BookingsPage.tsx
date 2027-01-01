@@ -345,7 +345,15 @@ export default function BookingsPage() {
                   )}
                 </div>
                 <div className="flex flex-col items-end gap-2">
-                  <p className="text-lg font-bold whitespace-nowrap">{b.amount ? money(b.amount) : "—"}</p>
+                                    <p className="text-lg font-bold whitespace-nowrap">{b.amount ? money(b.amount) : "—"}</p>
+                  {b.buy !== undefined && b.margin !== undefined && (
+                    <p className="-mt-1.5 text-xs whitespace-nowrap text-slate-500 dark:text-slate-400">
+                      Buy {money(b.buy)} ·{" "}
+                      <span className={b.margin >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600"}>
+                        Margin {money(b.margin)}
+                      </span>
+                    </p>
+                  )}
                   <div className="flex items-center gap-3 text-slate-400">
                     <button onClick={() => openEdit(b)} aria-label="Edit booking"
                       className="hover:text-orange-500 transition">

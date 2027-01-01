@@ -179,9 +179,18 @@ export default function QuotesPage({
                     })}
                   </p>
                 </div>
-                <p className="text-lg font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
-                  {formatRs(q.total)}
-                </p>
+                <div className="text-right whitespace-nowrap">
+                  <p className="text-lg font-bold text-slate-900 dark:text-slate-100">{formatRs(q.total)}</p>
+                  {q.buy !== undefined && q.margin !== undefined && (
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Buy {formatRs(q.buy)} ·{" "}
+                      <span className={q.margin >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600"}>
+                        Margin {formatRs(q.margin)}
+                        {q.buy > 0 ? ` (${Math.round((q.margin / q.buy) * 100)}%)` : ""}
+                      </span>
+                    </p>
+                  )}
+                </div>
               </div>
 
               <div className="mt-3 flex flex-wrap items-center gap-2">

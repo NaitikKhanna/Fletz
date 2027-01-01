@@ -39,7 +39,8 @@ export type Booking = {
   deliveryDate: string;
   notes: string;
   createdAt: string;
-  buy?: number; // carrier's rate when known; never invented
+    buy?: number; // your cost when a carrier rate was used
+  margin?: number; // your profit before tax, copied from the quote
 };
 
 export type NewBooking = Omit<Booking, "id" | "number" | "createdAt">;
@@ -102,7 +103,8 @@ export function createBookingFromQuote(q: SavedQuote): Booking {
     distance: q.distance || "",
     cargo: hasCargo ? `${q.length} × ${q.breadth} × ${q.height} m` : "",
     amount: q.total,
-    buy: typeof q.buy === "number" ? q.buy : undefined,
+     buy: typeof q.buy === "number" ? q.buy : undefined,
+    margin: typeof q.margin === "number" ? q.margin : undefined,
     status: "Pending",
     vehicleNumber: "",
     driverName: "",
