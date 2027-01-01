@@ -1,4 +1,5 @@
 import { store } from "./store";
+import { loadRates } from "./rates";
 export type LaneRate = {
   id: string;
   from: string;
@@ -186,7 +187,28 @@ export function parseRateSheet(text: string): { rows: Omit<LaneRate, "id">[]; sk
 export type ReadRate = { from: string; to: string; truckType: string; rate: number };
 
 const TRUCK_WORDS =
-  /\b\d+(?:\.\d+)?\s*(?:ft|feet|foot|ton|tons|tonne|tonnes|mt)\b|\b(?:tata\s*ace|ace|mini|407|709|container|trailer|tempo|pickup)\b/i;
+  /\b\d+(?:\.\d+)?\s*(?:ft|feet|foot|ton|tons|tonne|tonnes|mt)\b(?:\s*(?:truck|lorry|vehicle))?|\b(?:tata\s*ace|ace|mini|407|709|container|trailer|tempo|pickup)\b(?:\s*(?:truck|lorry|vehicle))?/i;
+
+// Filler words people write around a rate ("rate is 9500 only")
+const FILLER =
+  /\b(?:rates?|for|is|only|approx|approximately|around|per|trip|freight|lorry|truck|vehicles?|load|full|ftl|price|cost|charges?|quote|quotation|please|pls|hi|hello|sir)\b/gi;
+
+function escapeRe(s: string) {
+  return s.replace(/[.*+?^${}()[\]\\]/g, "\\$&");
+}
+
+// Looks for one of YOUR truck types first (so "17 ft" becomes "17ft"), then common truck words
+function findTruck(line: string): { truck: string; line: string } {
+  const known = loadRates().truckTypes.filter(Boolean).sort((a, b) => b.length - a.length);
+  for (const name of known) {
+    const pattern = escapeRe(name.trim()).replace(/\s+/g, "\\s*").replace(/(\d)([a-z])/gi, "$1\\s*$2");
+    const m = new RegExp(`\\b${pattern}\\b`, "i").exec(line);
+    if (m) return { truck: name, line: line.replace(m[0], " ") };
+  }
+  const m = TRUCK_WORDS.exec(line);
+  if (m) return { truck: m[0].trim().replace(/\s+/g, " "), line: line.replace(m[0], " ") };
+  return { truck: "", line };
+}
 
 function readRateNumber(line: string): { rate: number; rest: string } | null {
   const re = /(?:₹|rs\.?|inr)?\s*(\d[\d,]*(?:\.\d+)?)\s*(k|lakhs?|lacs?|l)?(?![a-z])(?:\s*\/-)?/gi;
@@ -211,17 +233,22 @@ export function parseWhatsAppRates(text: string): { rows: ReadRate[]; unread: st
     line = line.replace(/^\[[^\]]*\]\s*[^:]*:\s*/, "").replace(/^\s*(?:[-•*]|\d+[.)])\s+/, "").trim();
     if (!line) continue;
 
-    const truckMatch = TRUCK_WORDS.exec(line);
-    const truckType = truckMatch ? truckMatch[0].trim() : "";
-    if (truckMatch) line = line.replace(truckMatch[0], " ");
+    const t = findTruck(line);
+    const truckType = t.truck;
+    line = t.line;
 
     const found = readRateNumber(line);
     if (!found) {
       unread.push(raw.trim());
       continue;
     }
-    const route = found.rest.replace(/[:,=@]/g, " ").replace(/\s+/g, " ").trim();
-    let parts = route.split(/\s*(?:-|–|—|→|>|\bto\b)\s*/i).map((p) => p.trim()).filter(Boolean);
+    const route = found.rest
+      .replace(/[:,=@()]/g, " ")
+      .replace(FILLER, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/^from\s+/i, "");
+    let parts = route.split(/\s*(?:\/|-|–|—|→|>|\bto\b)\s*/i).map((p) => p.trim()).filter(Boolean);
     if (parts.length === 1) {
       const words = parts[0].split(" ");
       if (words.length === 2) parts = words;
