@@ -334,6 +334,8 @@ export default function App() {
       const done = await checkAcceptedQuotes();
       if (stopped || done.length === 0) return;
       const first = done[0];
+            
+      try { navigator.vibrate?.([200, 100, 200]); } catch { /* not supported */ }
       setToast({
         message: done.length === 1 ? `${first.customer} accepted ${first.number}. Booking created` : `${done.length} quotes accepted. Bookings created`,
         actionLabel: "View",
@@ -341,7 +343,7 @@ export default function App() {
       });
     }
     void check();
-    const timer = window.setInterval(() => void check(), 30000);
+        const timer = window.setInterval(() => void check(), 10000);
     const onVisible = () => { if (document.visibilityState === "visible") void check(); };
     document.addEventListener("visibilitychange", onVisible);
     return () => { stopped = true; window.clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
