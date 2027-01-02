@@ -9,11 +9,10 @@ import {
 } from "./savedQuotes";
 import type { SavedQuote, QuoteStatus } from "./savedQuotes";
 import { createBookingFromQuote } from "./bookings";
+import { formatCurrency, formatDate } from "./appSettings";
 import Toast from "./Toast";
 
-function formatRs(n: number) {
-  return "₹" + n.toLocaleString("en-IN", { maximumFractionDigits: 2 });
-}
+const formatRs = formatCurrency;
 
 function statusOf(q: SavedQuote): QuoteStatus {
   return q.status ?? "Draft";
@@ -175,13 +174,8 @@ export default function QuotesPage({
                     {q.pickup} to {q.drop} · {q.truckType}
                   </p>
                   <p className="text-xs text-slate-400 mt-0.5">
-                    {new Date(q.date).toLocaleString("en-IN", {
-                      day: "numeric",
-                      month: "short",
-                      year: "numeric",
-                      hour: "numeric",
-                      minute: "2-digit",
-                    })}
+                                        {formatDate(q.date)} ·{" "}
+                    {new Date(q.date).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
                   </p>
                 </div>
                 <div className="text-right whitespace-nowrap">
